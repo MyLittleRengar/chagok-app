@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">차곡</string>
+    <string name="widget_desc">이번 달 지출과 예산 사용량을 보여줘요</string>
+</resources>

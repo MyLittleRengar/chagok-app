@@ -1,0 +1,211 @@
+package com.project.autoledger
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.status.SessionStatus
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+class MainActivity : FragmentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        AppLock.applySecure(this)
+        setContent { AppTheme { AppRoot() } }
+    }
+}
+
+@Composable
+fun AppRoot() {
+    val ctx = LocalContext.current
+    val owner = ctx as ComponentActivity
+    val status by Supa.client.auth.sessionStatus.collectAsState()
+    var locked by rememberSaveable { mutableStateOf(AppLock.enabled(ctx)) }
+
+    // 앱을 벗어난 시간을 기록해 두었다가, 돌아왔을 때 설정한 시간이 지났으면 잠금
+    DisposableEffect(owner) {
+        val obs = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) AppLock.markLeft(ctx)
+            if (event == Lifecycle.Event.ON_START) {
+                if (AppLock.shouldLock(ctx)) locked = true
+                AppLock.clearLeft(ctx)
+            }
+        }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs) }
+    }
+
+    if (locked && AppLock.enabled(ctx)) {
+        LockScreen(onUnlocked = { locked = false })
+    } else {
+        when (status) {
+            is SessionStatus.Authenticated -> MainShell()
+            is SessionStatus.Initializing -> Surface(
+                Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background
+            ) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            }
+            // 인터넷이 없어 토큰 갱신에 실패했더라도 저장된 로그인 정보가 있으면 내역을 보여줌
+            else -> if (Supa.client.auth.currentSessionOrNull() != null) MainShell() else LoginScreen()
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MainShell() {
+    val ctx = LocalContext.current
+    val activity = ctx as ComponentActivity
+    val scope = rememberCoroutineScope()
+    val db = remember { AppDb.get(ctx) }
+
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var showCapture by rememberSaveable { mutableStateOf(false) }
+    var filter by rememberSaveable { mutableStateOf("all") }
+    var ymCode by rememberSaveable { mutableIntStateOf(YM.now().let { it.y * 12 + it.m }) }
+    val ym = YM(ymCode / 12, ymCode % 12)
+
+    var editing by remember { mutableStateOf<TxEntity?>(null) }
+    var showEditor by remember { mutableStateOf(false) }
+    var resumeTick by remember { mutableIntStateOf(0) }
+    val snackbar = remember { SnackbarHostState() }
+
+    // 앱을 열 때마다 동기화하고 수집 상태를 점검. 설정 화면에서 돌아왔을 때도 상태를 다시 확인
+    DisposableEffect(activity) {
+        val obs = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                resumeTick++
+                SyncWorker.enqueue(ctx)
+                HealthWorker.schedule(ctx)
+                WeeklyReportWorker.schedule(ctx)
+                Health.clearIfOn(ctx)
+            }
+        }
+        activity.lifecycle.addObserver(obs)
+        onDispose { activity.lifecycle.removeObserver(obs) }
+    }
+
+    val cats by db.catDao().all().collectAsState(initial = emptyList())
+    val budgets by db.budgetDao().all().collectAsState(initial = emptyList())
+    val unsynced by db.txDao().unsyncedCount().collectAsState(initial = 0)
+    val txFlow = remember(ymCode) { db.txDao().observeBetween(ym.start(), ym.end()) }
+    val txs by txFlow.collectAsState(initial = emptyList())
+
+    val catMap = remember(cats) { cats.associateBy { it.id } }
+    val budgetTotal = budgets.firstOrNull { it.key == "total" }?.amount ?: 0L
+    val accessProblem = remember(resumeTick) { !Health.accessOn(ctx) }
+
+    val deleteTx: (TxEntity) -> Unit = { t ->
+        scope.launch {
+            withContext(Dispatchers.IO) { TxActions.setDeleted(ctx, t.id, true) }
+            val r = snackbar.showSnackbar(
+                "내역을 삭제했어요", actionLabel = "실행 취소", duration = SnackbarDuration.Short
+            )
+            if (r == SnackbarResult.ActionPerformed) {
+                withContext(Dispatchers.IO) { TxActions.setDeleted(ctx, t.id, false) }
+            }
+        }
+    }
+    val openEditor: (TxEntity?) -> Unit = { editing = it; showEditor = true }
+
+    if (showCapture) {
+        BackHandler { showCapture = false }
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Box(Modifier.navigationBarsPadding()) {
+                CaptureScreen(onBack = { showCapture = false })
+            }
+        }
+    } else {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            snackbarHost = { SnackbarHost(snackbar) },
+            floatingActionButton = {
+                if (tab != 2) {
+                    FloatingActionButton(
+                        onClick = { openEditor(null) },
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ) { Text("+", fontSize = 28.sp, fontWeight = FontWeight.Medium) }
+                }
+            },
+            bottomBar = {
+                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                    listOf("🏠" to "홈", "🧾" to "내역", "⚙️" to "설정").forEachIndexed { i, (emoji, label) ->
+                        NavigationBarItem(
+                            selected = tab == i,
+                            onClick = { tab = i },
+                            icon = {
+                                if (i == 2 && accessProblem) {
+                                    BadgedBox(badge = { Badge() }) { Text(emoji, fontSize = 20.sp) }
+                                } else {
+                                    Text(emoji, fontSize = 20.sp)
+                                }
+                            },
+                            label = { Text(label) }
+                        )
+                    }
+                }
+            }
+        ) { inner ->
+            Box(Modifier.padding(inner)) {
+                when (tab) {
+                    0 -> HomeScreen(
+                        ym = ym, onMonth = { ymCode = it.y * 12 + it.m },
+                        txs = txs, catMap = catMap, budgetTotal = budgetTotal,
+                        onOpen = { openEditor(it) },
+                        onSeeAll = { filter = "all"; tab = 1 },
+                        onUncat = { filter = "uncat"; tab = 1 }
+                    )
+                    1 -> TxScreen(
+                        ym = ym, onMonth = { ymCode = it.y * 12 + it.m },
+                        txs = txs, catMap = catMap,
+                        filter = filter, onFilter = { filter = it },
+                        onOpen = { openEditor(it) }
+                    )
+                    else -> SettingsScreen(
+                        resumeTick = resumeTick, unsynced = unsynced,
+                        onOpenCapture = { showCapture = true }
+                    )
+                }
+            }
+        }
+
+        if (showEditor) {
+            val target = editing
+            key(target?.id ?: "new") {
+                TxEditor(
+                    tx = target,
+                    cats = cats,
+                    onDismiss = { showEditor = false },
+                    onSave = { form ->
+                        showEditor = false
+                        scope.launch(Dispatchers.IO) { TxActions.save(ctx, target, form) }
+                    },
+                    onDelete = { t ->
+                        showEditor = false
+                        deleteTx(t)
+                    }
+                )
+            }
+        }
+    }
+}
