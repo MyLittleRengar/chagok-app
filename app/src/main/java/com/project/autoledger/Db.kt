@@ -66,7 +66,8 @@ interface TxDao {
 data class CatEntity(
     @PrimaryKey val id: String,
     val name: String,
-    val color: String?
+    val color: String?,
+    val kind: String = "expense"
 )
 
 @Dao
@@ -209,12 +210,18 @@ private val MIGRATION_2_3 = object : Migration(2, 3) {
     }
 }
 
+private val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `cat` ADD COLUMN `kind` TEXT NOT NULL DEFAULT 'expense'")
+    }
+}
+
 @Database(
     entities = [
         TxEntity::class, CaptureEntity::class, CandidateEntity::class,
         CatEntity::class, BudgetEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class AppDb : RoomDatabase() {
@@ -228,7 +235,7 @@ abstract class AppDb : RoomDatabase() {
         @Volatile private var inst: AppDb? = null
         fun get(ctx: Context): AppDb = inst ?: synchronized(this) {
             inst ?: Room.databaseBuilder(ctx.applicationContext, AppDb::class.java, "ledger.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build().also { inst = it }
         }
     }

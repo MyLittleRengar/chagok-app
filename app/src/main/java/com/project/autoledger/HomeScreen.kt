@@ -27,6 +27,7 @@ fun computeStats(txs: List<TxEntity>, catMap: Map<String, CatEntity>): MonthStat
     var uncat = 0
     val sums = LinkedHashMap<String?, Long>()
     for (t in txs) {
+        if (t.type == "transfer") continue
         if (t.type == "income") {
             income += t.amount
             continue

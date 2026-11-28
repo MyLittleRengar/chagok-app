@@ -66,7 +66,7 @@ data class TxDown(
 )
 
 @Serializable
-data class CatDown(val id: String, val name: String, val color: String? = null)
+data class CatDown(val id: String, val name: String, val color: String? = null, val kind: String = "expense")
 
 @Serializable
 data class BudgetDown(val key: String, val amount: Long)
@@ -253,11 +253,11 @@ object SyncEngine {
         }
 
         val cats = Supa.client.from("categories")
-            .select(Columns.list("id", "name", "color")) { order("created_at", Order.ASCENDING) }
+            .select(Columns.list("id", "name", "color", "kind")) { order("created_at", Order.ASCENDING) }
             .decodeList<CatDown>()
         db.withTransaction {
             db.catDao().deleteAll()
-            db.catDao().insertAll(cats.map { CatEntity(it.id, it.name, it.color) })
+            db.catDao().insertAll(cats.map { CatEntity(it.id, it.name, it.color, it.kind) })
         }
 
         val budgets = Supa.client.from("budgets")

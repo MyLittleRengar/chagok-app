@@ -39,7 +39,7 @@ object TxActions {
     suspend fun save(ctx: Context, existing: TxEntity?, f: TxForm) {
         val dao = AppDb.get(ctx).txDao()
         val now = System.currentTimeMillis()
-        val cat = if (f.type == "expense") f.categoryId else null
+        val cat = if (f.type == "transfer") null else f.categoryId
 
         if (existing == null) {
             val id = UUID.randomUUID().toString()
@@ -82,12 +82,16 @@ object TxActions {
 @Composable
 fun TxRow(tx: TxEntity, cat: CatEntity?, onClick: () -> Unit) {
     val income = tx.type == "income"
+    val transfer = tx.type == "transfer"
     val tags = tx.tags.split(",").filter { it.isNotBlank() }
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        CategoryBadge(if (income) "💰" else emojiOf(cat?.name), hexColor(cat?.color))
+        CategoryBadge(
+            if (transfer) "🔁" else if (income) (cat?.let { emojiOf(it.name) } ?: "💰") else emojiOf(cat?.name),
+            if (transfer) Color(0xFF9CA3AF) else hexColor(cat?.color)
+        )
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
@@ -97,7 +101,7 @@ fun TxRow(tx: TxEntity, cat: CatEntity?, onClick: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 val sub = MaterialTheme.colorScheme.onSurfaceVariant
                 Text(fmtTime(tx.occurredAt), style = MaterialTheme.typography.bodySmall, color = sub)
-                if (!income) {
+                if (!income && !transfer) {
                     Text(
                         cat?.name ?: "미분류", style = MaterialTheme.typography.bodySmall,
                         color = if (cat == null) Amber else sub
@@ -119,9 +123,10 @@ fun TxRow(tx: TxEntity, cat: CatEntity?, onClick: () -> Unit) {
         }
         Spacer(Modifier.width(8.dp))
         Text(
-            (if (income) "+" else "-") + won(tx.amount),
+            (if (income) "+" else if (transfer) "" else "-") + won(tx.amount),
             fontWeight = FontWeight.SemiBold,
-            color = if (income) Blue else MaterialTheme.colorScheme.onSurface
+            color = if (income) Blue else if (transfer) MaterialTheme.colorScheme.onSurfaceVariant
+            else MaterialTheme.colorScheme.onSurface
         )
     }
 }
@@ -265,8 +270,9 @@ fun TxEditor(
             )
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = type == "expense", onClick = { type = "expense" }, label = { Text("지출") })
-                FilterChip(selected = type == "income", onClick = { type = "income" }, label = { Text("수입") })
+                FilterChip(selected = type == "expense", onClick = { type = "expense"; categoryId = null }, label = { Text("지출") })
+                FilterChip(selected = type == "income", onClick = { type = "income"; categoryId = null }, label = { Text("수입") })
+                FilterChip(selected = type == "transfer", onClick = { type = "transfer"; categoryId = null }, label = { Text("이체") })
             }
 
             OutlinedTextField(
@@ -285,7 +291,7 @@ fun TxEditor(
                 shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()
             )
 
-            if (type == "expense") {
+            if (type != "transfer") {
                 Text(
                     "카테고리", style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -297,7 +303,7 @@ fun TxEditor(
                             label = { Text("미분류") }
                         )
                     }
-                    items(cats, key = { it.id }) { c ->
+                    items(cats.filter { (type == "income") == (it.kind == "income") }, key = { it.id }) { c ->
                         FilterChip(
                             selected = categoryId == c.id, onClick = { categoryId = c.id },
                             label = { Text("${emojiOf(c.name)} ${c.name}") }
