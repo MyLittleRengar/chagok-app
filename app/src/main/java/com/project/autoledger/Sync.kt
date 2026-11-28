@@ -72,6 +72,9 @@ data class CatDown(val id: String, val name: String, val color: String? = null)
 data class BudgetDown(val key: String, val amount: Long)
 
 @Serializable
+data class SettingsDown(@SerialName("month_start_day") val monthStartDay: Int)
+
+@Serializable
 data class RuleUp(val keyword: String, @SerialName("category_id") val categoryId: String)
 
 sealed class SyncResult {
@@ -95,6 +98,7 @@ class SyncPrefs(ctx: Context) {
     fun setLastPull(uid: String, v: Long) { p.edit().putLong("pull_$uid", v).apply() }
     fun resetPull(uid: String) { p.edit().remove("pull_$uid").apply() }
 }
+
 
 private fun String.tagList(): List<String> = split(",").map { it.trim() }.filter { it.isNotEmpty() }
 
@@ -165,7 +169,7 @@ object SyncEngine {
 
         try {
             val pushed = push(db)
-            val pulled = pull(db, prefs, uid)
+            val pulled = pull(ctx, db, prefs, uid)
             prefs.lastSyncAt = System.currentTimeMillis()
             try {
                 Alerts.afterSync(ctx)
@@ -214,7 +218,7 @@ object SyncEngine {
     }
 
     // 서버에서 바뀐 내역, 카테고리, 예산을 받아옴
-    private suspend fun pull(db: AppDb, prefs: SyncPrefs, uid: String): Int {
+    private suspend fun pull(ctx: Context, db: AppDb, prefs: SyncPrefs, uid: String): Int {
         val dao = db.txDao()
         val sinceMs = prefs.lastPull(uid)
         val since = Instant.ofEpochMilli(sinceMs).toString()
@@ -262,6 +266,16 @@ object SyncEngine {
         db.withTransaction {
             db.budgetDao().deleteAll()
             db.budgetDao().insertAll(budgets.map { BudgetEntity(it.key, it.amount) })
+        }
+
+        try {
+            val st = Supa.client.from("user_settings")
+                .select(Columns.list("month_start_day")).decodeList<SettingsDown>()
+            Period.set(ctx, st.firstOrNull()?.monthStartDay ?: 1)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // 설정 테이블이 없거나 조회에 실패하면 기존 값을 유지
         }
 
         prefs.setLastPull(uid, maxOf(sinceMs, maxMs - OVERLAP_MS))

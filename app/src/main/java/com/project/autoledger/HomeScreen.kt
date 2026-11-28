@@ -53,7 +53,15 @@ fun MonthBar(ym: YM, onChange: (YM) -> Unit) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         TextButton(onClick = { onChange(ym.prev()) }) { Text("‹", fontSize = 26.sp) }
-        Text(ym.label(), fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(ym.label(), fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            ym.rangeLabel()?.let {
+                Text(
+                    it, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
         TextButton(onClick = { onChange(ym.next()) }, enabled = canNext) { Text("›", fontSize = 26.sp) }
     }
 }

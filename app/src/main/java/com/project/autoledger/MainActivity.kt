@@ -107,7 +107,15 @@ fun MainShell() {
     val cats by db.catDao().all().collectAsState(initial = emptyList())
     val budgets by db.budgetDao().all().collectAsState(initial = emptyList())
     val unsynced by db.txDao().unsyncedCount().collectAsState(initial = 0)
-    val txFlow = remember(ymCode) { db.txDao().observeBetween(ym.start(), ym.end()) }
+    val startDay by Period.flow.collectAsState()
+    var seenDay by remember { mutableIntStateOf(startDay) }
+    LaunchedEffect(startDay) {
+        if (startDay != seenDay) {
+            seenDay = startDay
+            ymCode = YM.now().let { it.y * 12 + it.m }
+        }
+    }
+    val txFlow = remember(ymCode, startDay) { db.txDao().observeBetween(ym.start(), ym.end()) }
     val txs by txFlow.collectAsState(initial = emptyList())
 
     val catMap = remember(cats) { cats.associateBy { it.id } }

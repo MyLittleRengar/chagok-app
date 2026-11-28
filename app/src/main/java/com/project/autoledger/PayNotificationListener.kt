@@ -72,6 +72,7 @@ class PayNotificationListener : NotificationListenerService() {
         // 제가 추정한 접두어입니다. 틀려도 '후보 앱' 화면에서 실제 앱을 추가할 수 있어요.
         val TARGET_PREFIXES = listOf(
             "com.kbcard",            // KB Pay
+            "com.kbstar",            // KB스타뱅킹
             "com.shcard",            // 신한 카드
             "com.shinhan",           // 신한 SOL
             "com.kakaobank",         // 카카오뱅크
@@ -79,7 +80,7 @@ class PayNotificationListener : NotificationListenerService() {
             "com.kakaopay",          // 카카오페이
             "com.naverfin",          // 네이버페이
             "com.nonghyup", "nh.",   // 농협
-            "com.iM", "com.dgb"      // iM뱅크
+            "kr.co.dgb", "com.dgb"   // iM뱅크
         )
     }
 }

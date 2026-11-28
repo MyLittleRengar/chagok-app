@@ -27,22 +27,32 @@ fun hexColor(hex: String?): Color = try {
     Color(0xFF9CA3AF)
 }
 
-/** m은 0~11 */
+/** m은 0~11. 월 시작일이 25일이면 YM(2026, 10)은 11월 25일 ~ 12월 24일이에요 */
 data class YM(val y: Int, val m: Int) {
     fun start(): Long =
-        Calendar.getInstance().apply { clear(); set(y, m, 1, 0, 0, 0) }.timeInMillis
+        Calendar.getInstance().apply { clear(); set(y, m, Period.day, 0, 0, 0) }.timeInMillis
 
     fun end(): Long = next().start()
     fun next() = if (m == 11) YM(y + 1, 0) else YM(y, m + 1)
     fun prev() = if (m == 0) YM(y - 1, 11) else YM(y, m - 1)
     fun label(): String = "%d.%02d".format(y, m + 1)
-    fun daysIn(): Int =
-        Calendar.getInstance().apply { clear(); set(y, m, 1) }.getActualMaximum(Calendar.DAY_OF_MONTH)
+    fun daysIn(): Int = Math.round((end() - start()) / 86_400_000.0).toInt()
+
+    fun rangeLabel(): String? {
+        if (Period.day == 1) return null
+        val a = Calendar.getInstance().apply { timeInMillis = start() }
+        val b = Calendar.getInstance().apply { timeInMillis = end() - 1 }
+        return "%d.%d ~ %d.%d".format(
+            a.get(Calendar.MONTH) + 1, a.get(Calendar.DAY_OF_MONTH),
+            b.get(Calendar.MONTH) + 1, b.get(Calendar.DAY_OF_MONTH)
+        )
+    }
 
     companion object {
         fun now(): YM {
             val c = Calendar.getInstance()
-            return YM(c.get(Calendar.YEAR), c.get(Calendar.MONTH))
+            val base = YM(c.get(Calendar.YEAR), c.get(Calendar.MONTH))
+            return if (c.get(Calendar.DAY_OF_MONTH) >= Period.day) base else base.prev()
         }
     }
 }
