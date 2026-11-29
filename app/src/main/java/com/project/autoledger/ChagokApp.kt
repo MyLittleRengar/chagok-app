@@ -6,5 +6,6 @@ class ChagokApp : Application() {
     override fun onCreate() {
         super.onCreate()
         Period.init(this)
+        ThemePref.init(this)
     }
 }

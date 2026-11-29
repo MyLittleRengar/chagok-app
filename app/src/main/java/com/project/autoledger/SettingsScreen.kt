@@ -104,6 +104,7 @@ fun SettingsScreen(
                 modifier = Modifier.padding(top = 8.dp)
             )
         }
+        ThemeCard()
 
         AppCard {
             Row(verticalAlignment = Alignment.CenterVertically) {

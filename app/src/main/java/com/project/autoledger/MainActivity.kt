@@ -2,6 +2,7 @@ package com.project.autoledger
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -28,7 +29,24 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         AppLock.applySecure(this)
-        setContent { AppTheme { AppRoot() } }
+        setContent {
+            val dark = isAppDark()
+            val activity = LocalContext.current as ComponentActivity
+            // 앱에서 고른 테마에 맞춰 상태바·내비게이션바 아이콘 색을 맞춤
+            DisposableEffect(dark) {
+                activity.enableEdgeToEdge(
+                    statusBarStyle = SystemBarStyle.auto(
+                        android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT
+                    ) { dark },
+                    navigationBarStyle = SystemBarStyle.auto(
+                        android.graphics.Color.argb(0xe6, 0xFF, 0xFF, 0xFF),
+                        android.graphics.Color.argb(0x80, 0x1b, 0x1b, 0x1b)
+                    ) { dark }
+                )
+                onDispose {}
+            }
+            AppTheme { AppRoot() }
+        }
     }
 }
 
@@ -78,9 +96,11 @@ fun MainShell() {
     val scope = rememberCoroutineScope()
     val db = remember { AppDb.get(ctx) }
 
+    // 0 홈, 1 내역, 2 통계, 3 설정
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var showCapture by rememberSaveable { mutableStateOf(false) }
     var filter by rememberSaveable { mutableStateOf("all") }
+    var selectMode by rememberSaveable { mutableStateOf(false) }
     var ymCode by rememberSaveable { mutableIntStateOf(YM.now().let { it.y * 12 + it.m }) }
     val ym = YM(ymCode / 12, ymCode % 12)
 
@@ -107,6 +127,7 @@ fun MainShell() {
     val cats by db.catDao().all().collectAsState(initial = emptyList())
     val budgets by db.budgetDao().all().collectAsState(initial = emptyList())
     val unsynced by db.txDao().unsyncedCount().collectAsState(initial = 0)
+
     val startDay by Period.flow.collectAsState()
     var seenDay by remember { mutableIntStateOf(startDay) }
     LaunchedEffect(startDay) {
@@ -133,7 +154,35 @@ fun MainShell() {
             }
         }
     }
+    val bulkCategory: (List<String>, String?) -> Unit = { ids, cat ->
+        scope.launch {
+            withContext(Dispatchers.IO) { TxActions.bulkCategory(ctx, ids, cat) }
+            snackbar.showSnackbar("${ids.size}건의 카테고리를 바꿨어요")
+        }
+    }
+    val bulkDelete: (List<String>) -> Unit = { ids ->
+        scope.launch {
+            withContext(Dispatchers.IO) { TxActions.bulkDelete(ctx, ids, true) }
+            val r = snackbar.showSnackbar(
+                "${ids.size}건을 삭제했어요", actionLabel = "실행 취소", duration = SnackbarDuration.Short
+            )
+            if (r == SnackbarResult.ActionPerformed) {
+                withContext(Dispatchers.IO) { TxActions.bulkDelete(ctx, ids, false) }
+            }
+        }
+    }
+    val bulkType: (List<String>, String) -> Unit = { ids, type ->
+        scope.launch {
+            withContext(Dispatchers.IO) { TxActions.bulkType(ctx, ids, type) }
+            snackbar.showSnackbar(
+                if (type == "transfer") "${ids.size}건을 이체로 표시했어요"
+                else "${ids.size}건의 이체 표시를 해제했어요"
+            )
+        }
+    }
     val openEditor: (TxEntity?) -> Unit = { editing = it; showEditor = true }
+
+    BackHandler(enabled = selectMode) { selectMode = false }
 
     if (showCapture) {
         BackHandler { showCapture = false }
@@ -147,7 +196,7 @@ fun MainShell() {
             containerColor = MaterialTheme.colorScheme.background,
             snackbarHost = { SnackbarHost(snackbar) },
             floatingActionButton = {
-                if (tab != 2) {
+                if (tab != 3 && !selectMode) {
                     FloatingActionButton(
                         onClick = { openEditor(null) },
                         containerColor = MaterialTheme.colorScheme.primary,
@@ -157,20 +206,24 @@ fun MainShell() {
             },
             bottomBar = {
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                    listOf("🏠" to "홈", "🧾" to "내역", "⚙️" to "설정").forEachIndexed { i, (emoji, label) ->
-                        NavigationBarItem(
-                            selected = tab == i,
-                            onClick = { tab = i },
-                            icon = {
-                                if (i == 2 && accessProblem) {
-                                    BadgedBox(badge = { Badge() }) { Text(emoji, fontSize = 20.sp) }
-                                } else {
-                                    Text(emoji, fontSize = 20.sp)
-                                }
-                            },
-                            label = { Text(label) }
-                        )
-                    }
+                    listOf("🏠" to "홈", "🧾" to "내역", "📊" to "통계", "⚙️" to "설정")
+                        .forEachIndexed { i, (emoji, label) ->
+                            NavigationBarItem(
+                                selected = tab == i,
+                                onClick = {
+                                    tab = i
+                                    if (i != 1) selectMode = false
+                                },
+                                icon = {
+                                    if (i == 3 && accessProblem) {
+                                        BadgedBox(badge = { Badge() }) { Text(emoji, fontSize = 20.sp) }
+                                    } else {
+                                        Text(emoji, fontSize = 20.sp)
+                                    }
+                                },
+                                label = { Text(label) }
+                            )
+                        }
                 }
             }
         ) { inner ->
@@ -185,9 +238,17 @@ fun MainShell() {
                     )
                     1 -> TxScreen(
                         ym = ym, onMonth = { ymCode = it.y * 12 + it.m },
-                        txs = txs, catMap = catMap,
+                        txs = txs, cats = cats, catMap = catMap,
                         filter = filter, onFilter = { filter = it },
-                        onOpen = { openEditor(it) }
+                        selectMode = selectMode, onSelectMode = { selectMode = it },
+                        onOpen = { openEditor(it) },
+                        onBulkCategory = bulkCategory,
+                        onBulkDelete = bulkDelete,
+                        onBulkType = bulkType
+                    )
+                    2 -> StatsScreen(
+                        ym = ym, onMonth = { ymCode = it.y * 12 + it.m },
+                        txs = txs, catMap = catMap
                     )
                     else -> SettingsScreen(
                         resumeTick = resumeTick, unsynced = unsynced,

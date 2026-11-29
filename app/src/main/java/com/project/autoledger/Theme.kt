@@ -1,5 +1,6 @@
 package com.project.autoledger
 
+import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -9,6 +10,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -17,10 +20,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 val BrandGradient = Brush.linearGradient(
     listOf(Color(0xFF6366F1), Color(0xFF8B5CF6), Color(0xFFD946EF))
@@ -46,12 +52,59 @@ private val DarkColors = darkColorScheme(
     error = Color(0xFFF87171)
 )
 
+/** 앱 안에서 고른 테마: system / light / dark */
+object ThemePref {
+    private val _mode = MutableStateFlow("system")
+    val flow: StateFlow<String> = _mode
+
+    private fun prefs(ctx: Context) =
+        ctx.applicationContext.getSharedPreferences("chagok_theme", Context.MODE_PRIVATE)
+
+    fun init(ctx: Context) {
+        _mode.value = prefs(ctx).getString("mode", "system") ?: "system"
+    }
+
+    fun set(ctx: Context, v: String) {
+        prefs(ctx).edit().putString("mode", v).apply()
+        _mode.value = v
+    }
+}
+
+@Composable
+fun isAppDark(): Boolean {
+    val mode by ThemePref.flow.collectAsState()
+    return when (mode) {
+        "dark" -> true
+        "light" -> false
+        else -> isSystemInDarkTheme()
+    }
+}
+
 @Composable
 fun AppTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = if (isSystemInDarkTheme()) DarkColors else LightColors,
+        colorScheme = if (isAppDark()) DarkColors else LightColors,
         content = content
     )
+}
+
+@Composable
+fun ThemeCard() {
+    val ctx = LocalContext.current
+    val mode by ThemePref.flow.collectAsState()
+    AppCard {
+        Text("테마", fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("system" to "기기 설정", "light" to "라이트", "dark" to "다크").forEach { (k, label) ->
+                FilterChip(
+                    selected = mode == k,
+                    onClick = { ThemePref.set(ctx, k) },
+                    label = { Text(label) }
+                )
+            }
+        }
+    }
 }
 
 @Composable

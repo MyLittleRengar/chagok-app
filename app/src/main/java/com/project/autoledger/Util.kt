@@ -87,3 +87,15 @@ fun shiftToDaysAgo(base: Long, n: Int): Long {
         set(Calendar.MILLISECOND, 0)
     }.timeInMillis
 }
+
+fun YM.shift(n: Int): YM {
+    val t = y * 12 + m + n
+    return YM(t / 12, t % 12)
+}
+
+/** 시각이 속한 기간 (월 시작일 기준) */
+fun ymOf(ms: Long): YM {
+    val c = Calendar.getInstance().apply { timeInMillis = ms }
+    val base = YM(c.get(Calendar.YEAR), c.get(Calendar.MONTH))
+    return if (c.get(Calendar.DAY_OF_MONTH) >= Period.day) base else base.prev()
+}

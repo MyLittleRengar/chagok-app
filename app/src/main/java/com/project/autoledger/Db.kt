@@ -59,6 +59,15 @@ interface TxDao {
 
     @Query("SELECT * FROM tx WHERE deleted = 0 AND occurredAt >= :from AND occurredAt < :to")
     suspend fun between(from: Long, to: Long): List<TxEntity>
+
+    @Query("UPDATE tx SET categoryId = :cat, synced = 0, editedAt = :now WHERE id IN (:ids)")
+    suspend fun setCategory(ids: List<String>, cat: String?, now: Long)
+
+    @Query("UPDATE tx SET deleted = :deleted, synced = 0, editedAt = :now WHERE id IN (:ids)")
+    suspend fun setDeletedMany(ids: List<String>, deleted: Boolean, now: Long)
+
+    @Query("UPDATE tx SET type = :type, categoryId = CASE WHEN :type = 'transfer' THEN NULL ELSE categoryId END, synced = 0, editedAt = :now WHERE id IN (:ids)")
+    suspend fun setType(ids: List<String>, type: String, now: Long)
 }
 
 // ───────── 카테고리 / 예산 (서버에서 내려받아 보관) ─────────

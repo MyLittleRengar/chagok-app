@@ -79,7 +79,7 @@ fun HomeScreen(
     onUncat: () -> Unit
 ) {
     val stats = remember(txs, catMap) { computeStats(txs, catMap) }
-    val dark = isSystemInDarkTheme()
+    val dark = isAppDark()
 
     LazyColumn(
         contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 96.dp),
