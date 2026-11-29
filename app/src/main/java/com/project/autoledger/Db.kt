@@ -113,6 +113,9 @@ interface BudgetDao {
 
     @Query("SELECT * FROM budget")
     suspend fun list(): List<BudgetEntity>
+
+    @Query("DELETE FROM budget WHERE bkey = :key")
+    suspend fun delete(key: String)
 }
 
 // ───────── 수집 기록 (폰 안에서만, 마스킹된 문구) ─────────

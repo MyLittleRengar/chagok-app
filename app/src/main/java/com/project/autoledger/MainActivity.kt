@@ -1,5 +1,6 @@
 package com.project.autoledger
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -21,14 +22,21 @@ import androidx.lifecycle.LifecycleEventObserver
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.status.SessionStatus
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class MainActivity : FragmentActivity() {
+    companion object {
+        /** 앱 아이콘 바로가기로 열 탭 (0 홈, 1 내역, 2 통계, 3 계획, 4 설정) */
+        val requestedTab = MutableStateFlow<Int?>(null)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         AppLock.applySecure(this)
+        if (savedInstanceState == null) readTab(intent)
         setContent {
             val dark = isAppDark()
             val activity = LocalContext.current as ComponentActivity
@@ -47,6 +55,22 @@ class MainActivity : FragmentActivity() {
             }
             AppTheme { AppRoot() }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        readTab(intent)
+    }
+
+    private fun readTab(i: Intent?) {
+        val t = when (i?.getStringExtra("tab")) {
+            "tx" -> 1
+            "stats" -> 2
+            "plan" -> 3
+            else -> null
+        }
+        if (t != null) requestedTab.value = t
     }
 }
 
@@ -96,7 +120,7 @@ fun MainShell() {
     val scope = rememberCoroutineScope()
     val db = remember { AppDb.get(ctx) }
 
-    // 0 홈, 1 내역, 2 통계, 3 설정
+    // 0 홈, 1 내역, 2 통계, 3 계획, 4 설정
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var showCapture by rememberSaveable { mutableStateOf(false) }
     var filter by rememberSaveable { mutableStateOf("all") }
@@ -108,6 +132,16 @@ fun MainShell() {
     var showEditor by remember { mutableStateOf(false) }
     var resumeTick by remember { mutableIntStateOf(0) }
     val snackbar = remember { SnackbarHostState() }
+
+    // 앱 아이콘 바로가기로 들어왔을 때 해당 탭으로 이동
+    val reqTab by MainActivity.requestedTab.collectAsState()
+    LaunchedEffect(reqTab) {
+        reqTab?.let {
+            tab = it
+            selectMode = false
+            MainActivity.requestedTab.value = null
+        }
+    }
 
     // 앱을 열 때마다 동기화하고 수집 상태를 점검. 설정 화면에서 돌아왔을 때도 상태를 다시 확인
     DisposableEffect(activity) {
@@ -196,7 +230,7 @@ fun MainShell() {
             containerColor = MaterialTheme.colorScheme.background,
             snackbarHost = { SnackbarHost(snackbar) },
             floatingActionButton = {
-                if (tab != 3 && !selectMode) {
+                if (tab <= 2 && !selectMode) {
                     FloatingActionButton(
                         onClick = { openEditor(null) },
                         containerColor = MaterialTheme.colorScheme.primary,
@@ -206,7 +240,7 @@ fun MainShell() {
             },
             bottomBar = {
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                    listOf("🏠" to "홈", "🧾" to "내역", "📊" to "통계", "⚙️" to "설정")
+                    listOf("🏠" to "홈", "🧾" to "내역", "📊" to "통계", "🎯" to "계획", "⚙️" to "설정")
                         .forEachIndexed { i, (emoji, label) ->
                             NavigationBarItem(
                                 selected = tab == i,
@@ -215,13 +249,13 @@ fun MainShell() {
                                     if (i != 1) selectMode = false
                                 },
                                 icon = {
-                                    if (i == 3 && accessProblem) {
+                                    if (i == 4 && accessProblem) {
                                         BadgedBox(badge = { Badge() }) { Text(emoji, fontSize = 20.sp) }
                                     } else {
                                         Text(emoji, fontSize = 20.sp)
                                     }
                                 },
-                                label = { Text(label) }
+                                label = { Text(label, maxLines = 1) }
                             )
                         }
                 }
@@ -249,6 +283,10 @@ fun MainShell() {
                     2 -> StatsScreen(
                         ym = ym, onMonth = { ymCode = it.y * 12 + it.m },
                         txs = txs, catMap = catMap
+                    )
+                    3 -> PlanScreen(
+                        ym = ym, onMonth = { ymCode = it.y * 12 + it.m },
+                        txs = txs, cats = cats, catMap = catMap, budgets = budgets
                     )
                     else -> SettingsScreen(
                         resumeTick = resumeTick, unsynced = unsynced,

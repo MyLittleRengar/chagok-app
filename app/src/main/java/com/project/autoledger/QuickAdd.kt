@@ -162,48 +162,60 @@ class QuickAddTileService : TileService() {
     }
 }
 
+private fun pinWidget(ctx: Context, cls: Class<*>, onFail: () -> Unit) {
+    val mgr = AppWidgetManager.getInstance(ctx)
+    if (mgr.isRequestPinAppWidgetSupported) {
+        mgr.requestPinAppWidget(ComponentName(ctx, cls), null, null)
+    } else {
+        onFail()
+    }
+}
+
 @Composable
 fun QuickAccessCard() {
     val ctx = LocalContext.current
     var msg by remember { mutableStateOf<String?>(null) }
+    val fail = { msg = "홈 화면을 길게 눌러 위젯 목록에서 '차곡'을 추가해 주세요" }
 
     AppCard {
-        Text("빠른 입력", fontWeight = FontWeight.Bold)
+        Text("빠른 입력 · 위젯", fontWeight = FontWeight.Bold)
         Text(
-            "현금 지출을 알림창이나 홈 화면에서 바로 기록해요",
+            "현금 지출을 알림창이나 홈 화면에서 바로 기록하고, 홈 화면에서 지출 현황을 확인해요",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 4.dp)
         )
         Spacer(Modifier.height(10.dp))
+        OutlinedButton(
+            shape = RoundedCornerShape(14.dp),
+            onClick = {
+                if (Build.VERSION.SDK_INT >= 33) {
+                    val sbm = ctx.getSystemService(StatusBarManager::class.java)
+                    sbm.requestAddTileService(
+                        ComponentName(ctx, QuickAddTileService::class.java),
+                        "빠른 입력",
+                        Icon.createWithResource(ctx, R.drawable.ic_tile_add),
+                        ContextCompat.getMainExecutor(ctx)
+                    ) { }
+                } else {
+                    msg = "상단 알림창을 내려 편집(연필) 아이콘을 누른 뒤 '빠른 입력' 타일을 끌어다 놓아 주세요"
+                }
+            }
+        ) { Text("알림창 타일 추가") }
+        Spacer(Modifier.height(6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(
                 shape = RoundedCornerShape(14.dp),
-                onClick = {
-                    if (Build.VERSION.SDK_INT >= 33) {
-                        val sbm = ctx.getSystemService(StatusBarManager::class.java)
-                        sbm.requestAddTileService(
-                            ComponentName(ctx, QuickAddTileService::class.java),
-                            "빠른 입력",
-                            Icon.createWithResource(ctx, R.drawable.ic_tile_add),
-                            ContextCompat.getMainExecutor(ctx)
-                        ) { }
-                    } else {
-                        msg = "상단 알림창을 내려 편집(연필) 아이콘을 누른 뒤 '빠른 입력' 타일을 끌어다 놓아 주세요"
-                    }
-                }
-            ) { Text("알림창 타일 추가") }
+                onClick = { pinWidget(ctx, SpendWidget::class.java, fail) }
+            ) { Text("지출 위젯") }
             OutlinedButton(
                 shape = RoundedCornerShape(14.dp),
-                onClick = {
-                    val mgr = AppWidgetManager.getInstance(ctx)
-                    if (mgr.isRequestPinAppWidgetSupported) {
-                        mgr.requestPinAppWidget(ComponentName(ctx, SpendWidget::class.java), null, null)
-                    } else {
-                        msg = "홈 화면을 길게 눌러 위젯 목록에서 '차곡'을 추가해 주세요"
-                    }
-                }
-            ) { Text("홈 위젯 추가") }
+                onClick = { pinWidget(ctx, TodayWidget::class.java, fail) }
+            ) { Text("오늘 위젯") }
+            OutlinedButton(
+                shape = RoundedCornerShape(14.dp),
+                onClick = { pinWidget(ctx, BudgetWidget::class.java, fail) }
+            ) { Text("예산 위젯") }
         }
         msg?.let {
             Text(

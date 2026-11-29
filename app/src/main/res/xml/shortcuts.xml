@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="plan"
+        android:enabled="true"
+        android:icon="@drawable/ic_sc_plan"
+        android:shortcutShortLabel="@string/sc_plan"
+        android:shortcutLongLabel="@string/sc_plan_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="com.project.autoledger.MainActivity"
+            android:targetPackage="com.project.autoledger">
+            <extra android:name="tab" android:value="plan" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="stats"
+        android:enabled="true"
+        android:icon="@drawable/ic_sc_stats"
+        android:shortcutShortLabel="@string/sc_stats"
+        android:shortcutLongLabel="@string/sc_stats_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="com.project.autoledger.MainActivity"
+            android:targetPackage="com.project.autoledger">
+            <extra android:name="tab" android:value="stats" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="tx"
+        android:enabled="true"
+        android:icon="@drawable/ic_sc_list"
+        android:shortcutShortLabel="@string/sc_tx"
+        android:shortcutLongLabel="@string/sc_tx_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="com.project.autoledger.MainActivity"
+            android:targetPackage="com.project.autoledger">
+            <extra android:name="tab" android:value="tx" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="quick_add"
+        android:enabled="true"
+        android:icon="@drawable/ic_sc_add"
+        android:shortcutShortLabel="@string/sc_add"
+        android:shortcutLongLabel="@string/sc_add_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="com.project.autoledger.QuickAddActivity"
+            android:targetPackage="com.project.autoledger" />
+    </shortcut>
+</shortcuts>
