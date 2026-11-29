@@ -151,6 +151,7 @@ fun MainShell() {
                 SyncWorker.enqueue(ctx)
                 HealthWorker.schedule(ctx)
                 WeeklyReportWorker.schedule(ctx)
+                DailyLimitWorker.schedule(ctx)
                 Health.clearIfOn(ctx)
             }
         }
