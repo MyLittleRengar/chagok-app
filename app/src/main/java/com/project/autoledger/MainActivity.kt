@@ -98,7 +98,7 @@ fun AppRoot() {
         LockScreen(onUnlocked = { locked = false })
     } else {
         when (status) {
-            is SessionStatus.Authenticated -> MainShell()
+            is SessionStatus.Authenticated -> AuthedEntry()
             is SessionStatus.Initializing -> Surface(
                 Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background
             ) {
@@ -107,9 +107,16 @@ fun AppRoot() {
                 }
             }
             // 인터넷이 없어 토큰 갱신에 실패했더라도 저장된 로그인 정보가 있으면 내역을 보여줌
-            else -> if (Supa.client.auth.currentSessionOrNull() != null) MainShell() else LoginScreen()
+            else -> if (Supa.client.auth.currentSessionOrNull() != null) AuthedEntry() else LoginScreen()
         }
     }
+}
+
+@Composable
+fun AuthedEntry() {
+    val mfa = Supa.client.auth.mfa
+    val status by mfa.statusFlow.collectAsState(initial = mfa.status)
+    if (status.enabled && !status.active) MfaScreen() else MainShell()
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
