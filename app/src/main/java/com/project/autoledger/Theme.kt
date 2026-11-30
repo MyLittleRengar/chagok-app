@@ -93,7 +93,7 @@ fun ThemeCard() {
     val ctx = LocalContext.current
     val mode by ThemePref.flow.collectAsState()
     AppCard {
-        Text("테마", fontWeight = FontWeight.Bold)
+        Text("화면", fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("system" to "기기 설정", "light" to "라이트", "dark" to "다크").forEach { (k, label) ->
@@ -103,6 +103,18 @@ fun ThemeCard() {
                     label = { Text(label) }
                 )
             }
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("금액 가리기", fontWeight = FontWeight.Medium)
+                Text(
+                    "화면, 위젯, 알림의 금액을 •••로 가려요",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Switch(checked = MaskPref.on, onCheckedChange = { MaskPref.set(ctx, it) })
         }
     }
 }

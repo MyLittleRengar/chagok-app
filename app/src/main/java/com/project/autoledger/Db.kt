@@ -68,6 +68,13 @@ interface TxDao {
 
     @Query("UPDATE tx SET type = :type, categoryId = CASE WHEN :type = 'transfer' THEN NULL ELSE categoryId END, synced = 0, editedAt = :now WHERE id IN (:ids)")
     suspend fun setType(ids: List<String>, type: String, now: Long)
+
+    @Query(
+        "SELECT * FROM tx WHERE deleted = 0 AND (:kw = '' OR merchant LIKE '%' || :kw || '%' " +
+                "OR memo LIKE '%' || :kw || '%' OR tags LIKE '%' || :kw || '%') " +
+                "ORDER BY occurredAt DESC LIMIT 300"
+    )
+    fun searchAll(kw: String): Flow<List<TxEntity>>
 }
 
 // ───────── 카테고리 / 예산 (서버에서 내려받아 보관) ─────────
@@ -116,6 +123,27 @@ interface BudgetDao {
 
     @Query("DELETE FROM budget WHERE bkey = :key")
     suspend fun delete(key: String)
+}
+
+@Entity(tableName = "fav")
+data class FavEntity(
+    @PrimaryKey val id: String,
+    val merchant: String,
+    val amount: Long,
+    val type: String,
+    val categoryId: String?
+)
+
+@Dao
+interface FavDao {
+    @Query("SELECT * FROM fav ORDER BY rowid")
+    fun all(): Flow<List<FavEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(list: List<FavEntity>)
+
+    @Query("DELETE FROM fav")
+    suspend fun deleteAll()
 }
 
 // ───────── 수집 기록 (폰 안에서만, 마스킹된 문구) ─────────
@@ -228,12 +256,22 @@ private val MIGRATION_3_4 = object : Migration(3, 4) {
     }
 }
 
+private val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `fav` (" +
+                    "`id` TEXT NOT NULL, `merchant` TEXT NOT NULL, `amount` INTEGER NOT NULL, " +
+                    "`type` TEXT NOT NULL, `categoryId` TEXT, PRIMARY KEY(`id`))"
+        )
+    }
+}
+
 @Database(
     entities = [
         TxEntity::class, CaptureEntity::class, CandidateEntity::class,
-        CatEntity::class, BudgetEntity::class
+        CatEntity::class, BudgetEntity::class, FavEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class AppDb : RoomDatabase() {
@@ -242,12 +280,13 @@ abstract class AppDb : RoomDatabase() {
     abstract fun candidateDao(): CandidateDao
     abstract fun catDao(): CatDao
     abstract fun budgetDao(): BudgetDao
+    abstract fun favDao(): FavDao
 
     companion object {
         @Volatile private var inst: AppDb? = null
         fun get(ctx: Context): AppDb = inst ?: synchronized(this) {
             inst ?: Room.databaseBuilder(ctx.applicationContext, AppDb::class.java, "ledger.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .build().also { inst = it }
         }
     }

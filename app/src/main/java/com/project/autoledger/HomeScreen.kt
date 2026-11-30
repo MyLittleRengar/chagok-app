@@ -2,17 +2,16 @@ package com.project.autoledger
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -47,23 +46,73 @@ fun computeStats(txs: List<TxEntity>, catMap: Map<String, CatEntity>): MonthStat
 
 @Composable
 fun MonthBar(ym: YM, onChange: (YM) -> Unit) {
+    val ctx = LocalContext.current
     val canNext = ym.start() < YM.now().start()
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        TextButton(onClick = { onChange(ym.prev()) }) { Text("‹", fontSize = 26.sp) }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(ym.label(), fontWeight = FontWeight.Bold, fontSize = 18.sp)
-            ym.rangeLabel()?.let {
-                Text(
-                    it, style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+    Box(Modifier.fillMaxWidth()) {
+        Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { onChange(ym.prev()) }) { Text("‹", fontSize = 26.sp) }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(ym.label(), fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                ym.rangeLabel()?.let {
+                    Text(
+                        it, style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
+            TextButton(onClick = { onChange(ym.next()) }, enabled = canNext) { Text("›", fontSize = 26.sp) }
         }
-        TextButton(onClick = { onChange(ym.next()) }, enabled = canNext) { Text("›", fontSize = 26.sp) }
+        TextButton(
+            onClick = { MaskPref.set(ctx, !MaskPref.on) },
+            modifier = Modifier.align(Alignment.CenterEnd)
+        ) { Text(if (MaskPref.on) "🙈" else "👁️", fontSize = 18.sp) }
+    }
+}
+
+@Composable
+private fun TodayCard(todaySpent: Long, perDay: Long) {
+    val sub = MaterialTheme.colorScheme.onSurfaceVariant
+    AppCard {
+        Text("오늘 쓸 수 있는 금액", style = MaterialTheme.typography.bodySmall, color = sub)
+        if (perDay > 0) {
+            val left = perDay - todaySpent
+            Text(
+                if (left >= 0) won(left) else "${won(-left)} 초과",
+                style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold,
+                color = if (left >= 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error
+            )
+            Text(
+                "하루 권장 ${won(perDay)} · 오늘 ${won(todaySpent)} 사용",
+                style = MaterialTheme.typography.bodySmall, color = sub
+            )
+        } else {
+            Text("이번 달 예산을 모두 사용했어요", fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun MiniRow(avg: Long, topCat: CatSum?, biggest: TxEntity?) {
+    val sub = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        AppCard(Modifier.weight(1f)) {
+            Text("일 평균", style = MaterialTheme.typography.labelSmall, color = sub)
+            Text(shortWon(avg) + if (MaskPref.on) "" else "원", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        AppCard(Modifier.weight(1f)) {
+            Text("최다 카테고리", style = MaterialTheme.typography.labelSmall, color = sub)
+            Text(
+                topCat?.let { "${emojiOf(it.name)} ${it.name}" } ?: "-",
+                fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+        }
+        AppCard(Modifier.weight(1f)) {
+            Text("최대 지출", style = MaterialTheme.typography.labelSmall, color = sub)
+            Text(
+                biggest?.let { shortWon(it.amount) + if (MaskPref.on) "" else "원" } ?: "-",
+                fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
@@ -80,6 +129,20 @@ fun HomeScreen(
 ) {
     val stats = remember(txs, catMap) { computeStats(txs, catMap) }
     val dark = isAppDark()
+    val sub = MaterialTheme.colorScheme.onSurfaceVariant
+    val order = HomePrefs.order
+    val hidden = HomePrefs.hidden
+
+    val now = System.currentTimeMillis()
+    val isCurrent = ym == YM.now()
+    val elapsed = if (isCurrent) (dayIdx(now, ym.start()) + 1).coerceIn(1, ym.daysIn()) else ym.daysIn()
+    val avg = stats.expense / elapsed
+    val biggest = txs.filter { it.type == "expense" }.maxByOrNull { it.amount }
+    val todayStart = startOfDay(now)
+    val todaySpent = txs.filter { it.type == "expense" && it.occurredAt >= todayStart }.sumOf { it.amount }
+    val leftDays = (ym.daysIn() - dayIdx(now, ym.start())).coerceAtLeast(1)
+    val perDay = if (budgetTotal > 0) (budgetTotal - (stats.expense - todaySpent)) / leftDays else 0L
+    val showToday = isCurrent && budgetTotal > 0
 
     LazyColumn(
         contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 96.dp),
@@ -113,10 +176,14 @@ fun HomeScreen(
                     Spacer(Modifier.height(16.dp))
                     val pct = (stats.expense * 100 / budgetTotal).toInt()
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("월 예산 ${won(budgetTotal)}", color = Color.White.copy(alpha = 0.85f),
-                            style = MaterialTheme.typography.bodySmall)
-                        Text("$pct%", color = Color.White.copy(alpha = 0.85f),
-                            style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            "월 예산 ${won(budgetTotal)}", color = Color.White.copy(alpha = 0.85f),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Text(
+                            "$pct%", color = Color.White.copy(alpha = 0.85f),
+                            style = MaterialTheme.typography.bodySmall
+                        )
                     }
                     Spacer(Modifier.height(6.dp))
                     Box(
@@ -155,72 +222,74 @@ fun HomeScreen(
             }
         }
 
-        // 카테고리별 지출
-        item {
-            AppCard {
-                Text("카테고리", fontWeight = FontWeight.Bold)
-                if (stats.byCat.isEmpty()) {
-                    Text(
-                        "아직 지출이 없어요",
-                        modifier = Modifier.padding(vertical = 20.dp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                } else {
-                    val top = stats.byCat.first().sum
-                    Spacer(Modifier.height(8.dp))
-                    stats.byCat.take(6).forEach { c ->
-                        Row(
-                            Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            CategoryBadge(emojiOf(c.name), c.color, 36.dp)
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
+        // 설정에서 켜고 끄고 순서를 바꿀 수 있는 카드들
+        order.filter { it !in hidden }.forEach { id ->
+            when (id) {
+                "today" -> if (showToday) item(key = "c-today") { TodayCard(todaySpent, perDay) }
+
+                "mini" -> item(key = "c-mini") { MiniRow(avg, stats.byCat.firstOrNull(), biggest) }
+
+                "category" -> item(key = "c-category") {
+                    AppCard {
+                        Text("카테고리", fontWeight = FontWeight.Bold)
+                        if (stats.byCat.isEmpty()) {
+                            Text(
+                                "아직 지출이 없어요",
+                                modifier = Modifier.padding(vertical = 20.dp), color = sub
+                            )
+                        } else {
+                            val top = stats.byCat.first().sum
+                            Spacer(Modifier.height(8.dp))
+                            stats.byCat.take(6).forEach { c ->
                                 Row(
-                                    Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                                    Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(c.name, fontWeight = FontWeight.Medium)
-                                    Text(
-                                        won(c.sum),
-                                        fontWeight = FontWeight.SemiBold
-                                    )
+                                    CategoryBadge(emojiOf(c.name), c.color, 36.dp)
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Row(
+                                            Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(c.name, fontWeight = FontWeight.Medium)
+                                            Text(won(c.sum), fontWeight = FontWeight.SemiBold)
+                                        }
+                                        Spacer(Modifier.height(6.dp))
+                                        AppProgress(c.sum, top, color = c.color)
+                                    }
                                 }
-                                Spacer(Modifier.height(6.dp))
-                                AppProgress(c.sum, top, color = c.color)
                             }
                         }
                     }
                 }
-            }
-        }
 
-        // 최근 내역
-        item {
-            AppCard {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("최근 내역", fontWeight = FontWeight.Bold)
-                    Text(
-                        "전체 보기 ›", color = MaterialTheme.colorScheme.primary,
-                        style = MaterialTheme.typography.labelLarge,
-                        modifier = Modifier.clickable(onClick = onSeeAll).padding(4.dp)
-                    )
-                }
-                if (txs.isEmpty()) {
-                    Text(
-                        "이 달의 내역이 없어요",
-                        modifier = Modifier.padding(vertical = 20.dp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis
-                    )
-                } else {
-                    txs.take(5).forEachIndexed { i, t ->
-                        if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        TxRow(t, t.categoryId?.let { catMap[it] }) { onOpen(t) }
+                "recent" -> item(key = "c-recent") {
+                    AppCard {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("최근 내역", fontWeight = FontWeight.Bold)
+                            Text(
+                                "전체 보기 ›", color = MaterialTheme.colorScheme.primary,
+                                style = MaterialTheme.typography.labelLarge,
+                                modifier = Modifier.clickable(onClick = onSeeAll).padding(4.dp)
+                            )
+                        }
+                        if (txs.isEmpty()) {
+                            Text(
+                                "이 달의 내역이 없어요",
+                                modifier = Modifier.padding(vertical = 20.dp), color = sub,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis
+                            )
+                        } else {
+                            txs.take(5).forEachIndexed { i, t ->
+                                if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                TxRow(t, t.categoryId?.let { catMap[it] }) { onOpen(t) }
+                            }
+                        }
                     }
                 }
             }

@@ -21,11 +21,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.jan.supabase.postgrest.from
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Calendar
 import java.util.UUID
 
@@ -241,17 +246,29 @@ fun TxScreen(
     onBulkDelete: (List<String>) -> Unit,
     onBulkType: (List<String>, String) -> Unit
 ) {
+    val ctx = LocalContext.current
+    val db = remember { AppDb.get(ctx) }
     var query by rememberSaveable { mutableStateOf("") }
     var mode by rememberSaveable { mutableStateOf("list") }
+    var span by rememberSaveable { mutableStateOf("month") }   // month 또는 all
     var day by rememberSaveable { mutableIntStateOf(-1) }
     var selected by remember { mutableStateOf(setOf<String>()) }
 
     LaunchedEffect(ym) { day = -1 }
     LaunchedEffect(selectMode) { if (!selectMode) selected = emptySet() }
 
-    val list = remember(txs, filter, query, catMap) {
+    // 전체 기간 검색: 폰에 저장된 모든 달에서 찾음
+    val allMode = span == "all" && mode == "list"
+    val kwDb = remember(query) { query.trim().removePrefix("#").replace("%", "").replace("_", "") }
+    val allFlow = remember(allMode, kwDb) {
+        if (allMode) db.txDao().searchAll(kwDb) else emptyFlow<List<TxEntity>>()
+    }
+    val allTxs by allFlow.collectAsState(initial = emptyList())
+    val source = if (allMode) allTxs else txs
+
+    val list = remember(source, filter, query, catMap) {
         val kw = query.trim().removePrefix("#").lowercase()
-        txs.filter { t ->
+        source.filter { t ->
             when (filter) {
                 "expense" -> t.type == "expense"
                 "income" -> t.type == "income"
@@ -277,7 +294,7 @@ fun TxScreen(
             contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, if (selectMode) 140.dp else 96.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item { MonthBar(ym, onMonth) }
+            if (!allMode) item { MonthBar(ym, onMonth) }
 
             item {
                 Row(
@@ -293,7 +310,7 @@ fun TxScreen(
                         )
                         FilterChip(
                             selected = mode == "calendar",
-                            onClick = { mode = "calendar"; onSelectMode(false) },
+                            onClick = { mode = "calendar"; span = "month"; onSelectMode(false) },
                             label = { Text("달력") }
                         )
                     }
@@ -319,6 +336,9 @@ fun TxScreen(
                         Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        FilterChip(selected = span == "month", onClick = { span = "month" }, label = { Text("이번 기간") })
+                        FilterChip(selected = span == "all", onClick = { span = "all" }, label = { Text("전체 기간") })
+                        Spacer(Modifier.width(4.dp))
                         listOf(
                             "all" to "전체", "expense" to "지출", "income" to "수입",
                             "uncat" to "미분류", "transfer" to "이체"
@@ -332,7 +352,8 @@ fun TxScreen(
                 }
                 item {
                     Text(
-                        "${list.size}건 · 지출 ${won(spend)}",
+                        "${list.size}건 · 지출 ${won(spend)}" +
+                                if (allMode && allTxs.size >= 300) " · 최근 300건까지 보여줘요" else "",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -355,7 +376,8 @@ fun TxScreen(
                         AppCard {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text(
-                                    dayLabel(dayStart), style = MaterialTheme.typography.labelLarge,
+                                    if (allMode) dayLabelY(dayStart) else dayLabel(dayStart),
+                                    style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 val s = items.filter { it.type == "expense" }.sumOf { it.amount }
@@ -412,7 +434,7 @@ fun TxScreen(
                 cats = cats,
                 onCategory = { catId ->
                     // 카테고리는 지출에만 의미가 있어서 지출 건만 바꿈
-                    val ids = txs.filter { it.id in selected && it.type == "expense" }.map { it.id }
+                    val ids = source.filter { it.id in selected && it.type == "expense" }.map { it.id }
                     if (ids.isNotEmpty()) onBulkCategory(ids, catId)
                     onSelectMode(false)
                 },
@@ -440,6 +462,11 @@ fun TxEditor(
     onSave: (TxForm) -> Unit,
     onDelete: (TxEntity) -> Unit
 ) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val db = remember { AppDb.get(ctx) }
+    val favs by db.favDao().all().collectAsState(initial = emptyList())
+
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var type by remember { mutableStateOf(tx?.type ?: "expense") }
     var amountText by remember { mutableStateOf(tx?.amount?.toString() ?: "") }
@@ -448,6 +475,7 @@ fun TxEditor(
     var occurred by remember { mutableLongStateOf(tx?.occurredAt ?: System.currentTimeMillis()) }
     var memo by remember { mutableStateOf(tx?.memo ?: "") }
     var error by remember { mutableStateOf<String?>(null) }
+    var note by remember { mutableStateOf<String?>(null) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -463,6 +491,38 @@ fun TxEditor(
                 if (tx == null) "내역 추가" else "내역 수정",
                 style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold
             )
+
+            if (tx == null && favs.isNotEmpty()) {
+                Text(
+                    "⭐ 자주 쓰는 지출", style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(favs, key = { it.id }) { f ->
+                        FilterChip(
+                            selected = false,
+                            onClick = {
+                                type = f.type
+                                amountText = f.amount.toString()
+                                merchant = f.merchant
+                                categoryId = f.categoryId
+                                occurred = System.currentTimeMillis()
+                                error = null
+                                note = null
+                            },
+                            label = { Text("${f.merchant} ${shortWon(f.amount)}") },
+                            trailingIcon = {
+                                Text(
+                                    "×",
+                                    modifier = Modifier.clickable {
+                                        scope.launch { Favs.remove(ctx, f.id) }
+                                    }.padding(start = 4.dp, end = 2.dp)
+                                )
+                            }
+                        )
+                    }
+                }
+            }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = type == "expense", onClick = { type = "expense"; categoryId = null }, label = { Text("지출") })
@@ -528,8 +588,29 @@ fun TxEditor(
                 shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()
             )
 
+            if (type != "transfer") {
+                TextButton(
+                    onClick = {
+                        val amt = amountText.toLongOrNull() ?: 0L
+                        if (amt <= 0L || merchant.isBlank()) {
+                            note = null
+                            error = "금액과 내용을 먼저 입력해 주세요"
+                        } else {
+                            error = null
+                            scope.launch {
+                                val r = Favs.add(ctx, merchant.trim(), amt, type, categoryId)
+                                if (r == null) note = "즐겨찾기에 저장했어요" else { note = null; error = r }
+                            }
+                        }
+                    }
+                ) { Text("⭐ 즐겨찾기로 저장") }
+            }
+
             error?.let {
                 Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
+            note?.let {
+                Text(it, color = Color(0xFF16A34A), style = MaterialTheme.typography.bodySmall)
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -119,7 +119,6 @@ fun AuthedEntry() {
     if (status.enabled && !status.active) MfaScreen() else MainShell()
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainShell() {
     val ctx = LocalContext.current
@@ -137,6 +136,7 @@ fun MainShell() {
 
     var editing by remember { mutableStateOf<TxEntity?>(null) }
     var showEditor by remember { mutableStateOf(false) }
+    var showOnboarding by remember { mutableStateOf(!Onboarding.done(ctx)) }
     var resumeTick by remember { mutableIntStateOf(0) }
     val snackbar = remember { SnackbarHostState() }
 
@@ -226,7 +226,12 @@ fun MainShell() {
 
     BackHandler(enabled = selectMode) { selectMode = false }
 
-    if (showCapture) {
+    if (showOnboarding) {
+        OnboardingScreen(onFinish = {
+            Onboarding.setDone(ctx)
+            showOnboarding = false
+        })
+    } else if (showCapture) {
         BackHandler { showCapture = false }
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Box(Modifier.navigationBarsPadding()) {
@@ -298,7 +303,8 @@ fun MainShell() {
                     )
                     else -> SettingsScreen(
                         resumeTick = resumeTick, unsynced = unsynced,
-                        onOpenCapture = { showCapture = true }
+                        onOpenCapture = { showCapture = true },
+                        onShowOnboarding = { showOnboarding = true }
                     )
                 }
             }

@@ -46,7 +46,7 @@ object WidgetUpdater {
         val expense = txs.filter { it.type == "expense" }.sumOf { it.amount }
         val budgets = db.budgetDao().list()
         val total = budgets.firstOrNull { it.key == "total" }?.amount ?: 0L
-        val hidden = AppLock.enabled(app)
+        val hidden = AppLock.enabled(app) || MaskPref.on
 
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         val open = PendingIntent.getActivity(

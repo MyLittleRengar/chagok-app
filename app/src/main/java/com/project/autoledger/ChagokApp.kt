@@ -7,5 +7,7 @@ class ChagokApp : Application() {
         super.onCreate()
         Period.init(this)
         ThemePref.init(this)
+        MaskPref.init(this)
+        HomePrefs.init(this)
     }
 }

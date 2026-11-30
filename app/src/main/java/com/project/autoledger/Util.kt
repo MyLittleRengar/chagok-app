@@ -6,9 +6,10 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-fun won(n: Long): String = "%,d원".format(n)
+fun won(n: Long): String = if (MaskPref.on) "•••••원" else "%,d원".format(n)
 
 fun shortWon(n: Long): String {
+    if (MaskPref.on) return "•••"
     if (n < 10_000) return "%,d".format(n)
     val m = Math.round(n / 1000.0) / 10.0
     return if (m % 1.0 == 0.0) "%,d만".format(m.toLong()) else "%,.1f만".format(m)
@@ -98,4 +99,12 @@ fun ymOf(ms: Long): YM {
     val c = Calendar.getInstance().apply { timeInMillis = ms }
     val base = YM(c.get(Calendar.YEAR), c.get(Calendar.MONTH))
     return if (c.get(Calendar.DAY_OF_MONTH) >= Period.day) base else base.prev()
+}
+
+/** 올해가 아니면 연도를 붙인 날짜 */
+fun dayLabelY(ms: Long): String {
+    val thisYear = Calendar.getInstance().get(Calendar.YEAR)
+    val y = Calendar.getInstance().apply { timeInMillis = ms }.get(Calendar.YEAR)
+    return if (y == thisYear) dayLabel(ms)
+    else SimpleDateFormat("yyyy년 M월 d일 (E)", Locale.KOREA).format(Date(ms))
 }

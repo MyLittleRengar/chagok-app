@@ -265,9 +265,11 @@ object SyncEngine {
             .decodeList<BudgetDown>()
         db.withTransaction {
             db.budgetDao().deleteAll()
+            db.favDao().deleteAll()
             db.budgetDao().insertAll(budgets.map { BudgetEntity(it.key, it.amount) })
         }
 
+        Favs.refresh(ctx)
         try {
             val st = Supa.client.from("user_settings")
                 .select(Columns.list("month_start_day")).decodeList<SettingsDown>()

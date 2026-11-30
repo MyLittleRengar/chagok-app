@@ -58,7 +58,8 @@ private fun StatusRow(
 fun SettingsScreen(
     resumeTick: Int,
     unsynced: Int,
-    onOpenCapture: () -> Unit
+    onOpenCapture: () -> Unit,
+    onShowOnboarding: () -> Unit
 ) {
     val ctx = LocalContext.current
     val activity = ctx as FragmentActivity
@@ -105,6 +106,7 @@ fun SettingsScreen(
             )
         }
         ThemeCard()
+        HomeCardsCard()
 
         AppCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -269,6 +271,17 @@ fun SettingsScreen(
             )
         }
 
+        AppCard {
+            Text("시작 안내", fontWeight = FontWeight.Bold)
+            Text(
+                "알림 접근, 배터리, 월 시작일, 예산 설정을 처음부터 다시 안내해요",
+                style = MaterialTheme.typography.bodySmall, color = sub,
+                modifier = Modifier.padding(top = 2.dp, bottom = 10.dp)
+            )
+            OutlinedButton(onClick = onShowOnboarding, shape = RoundedCornerShape(14.dp)) {
+                Text("시작 안내 다시 보기")
+            }
+        }
         Text(
             "차곡 1.0 · 차곡차곡 쌓이는 가계부",
             style = MaterialTheme.typography.bodySmall, color = sub,
