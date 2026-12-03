@@ -38,6 +38,7 @@ object HomePrefs {
         "today" to "오늘 쓸 수 있는 금액",
         "mini" to "요약 통계",
         "category" to "카테고리",
+        "note" to "월간 회고",
         "recent" to "최근 내역"
     )
     private val IDS = LABELS.keys.toList()

@@ -137,6 +137,8 @@ fun MainShell() {
     var editing by remember { mutableStateOf<TxEntity?>(null) }
     var showEditor by remember { mutableStateOf(false) }
     var showOnboarding by remember { mutableStateOf(!Onboarding.done(ctx)) }
+    var showInbox by rememberSaveable { mutableStateOf(false) }
+    var swipeCat by remember { mutableStateOf<TxEntity?>(null) }
     var resumeTick by remember { mutableIntStateOf(0) }
     val snackbar = remember { SnackbarHostState() }
 
@@ -169,6 +171,7 @@ fun MainShell() {
     val cats by db.catDao().all().collectAsState(initial = emptyList())
     val budgets by db.budgetDao().all().collectAsState(initial = emptyList())
     val unsynced by db.txDao().unsyncedCount().collectAsState(initial = 0)
+    val unreadInbox by db.inboxDao().unread().collectAsState(initial = 0)
 
     val startDay by Period.flow.collectAsState()
     var seenDay by remember { mutableIntStateOf(startDay) }
@@ -231,6 +234,20 @@ fun MainShell() {
             Onboarding.setDone(ctx)
             showOnboarding = false
         })
+
+    } else if (showInbox) {
+        BackHandler { showInbox = false }
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Box(Modifier.navigationBarsPadding()) {
+                InboxScreen(
+                    onBack = { showInbox = false },
+                    onGo = { name ->
+                        showInbox = false
+                        tab = when (name) { "tx" -> 1; "stats" -> 2; "plan" -> 3; else -> tab }
+                    }
+                )
+            }
+        }
     } else if (showCapture) {
         BackHandler { showCapture = false }
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -262,7 +279,7 @@ fun MainShell() {
                                     if (i != 1) selectMode = false
                                 },
                                 icon = {
-                                    if (i == 4 && accessProblem) {
+                                    if (i == 4 && (accessProblem || unreadInbox > 0)) {
                                         BadgedBox(badge = { Badge() }) { Text(emoji, fontSize = 20.sp) }
                                     } else {
                                         Text(emoji, fontSize = 20.sp)
@@ -291,7 +308,9 @@ fun MainShell() {
                         onOpen = { openEditor(it) },
                         onBulkCategory = bulkCategory,
                         onBulkDelete = bulkDelete,
-                        onBulkType = bulkType
+                        onBulkType = bulkType,
+                        onSwipeDelete = deleteTx,
+                        onSwipeCategory = { swipeCat = it }
                     )
                     2 -> StatsScreen(
                         ym = ym, onMonth = { ymCode = it.y * 12 + it.m },
@@ -303,6 +322,8 @@ fun MainShell() {
                     )
                     else -> SettingsScreen(
                         resumeTick = resumeTick, unsynced = unsynced,
+                        unreadInbox = unreadInbox,
+                        onOpenInbox = { showInbox = true },
                         onOpenCapture = { showCapture = true },
                         onShowOnboarding = { showOnboarding = true }
                     )
@@ -326,6 +347,24 @@ fun MainShell() {
                         deleteTx(t)
                     }
                 )
+            }
+        }
+        else {
+            swipeCat?.let { t ->
+                CategoryPickDialog(
+                    tx = t, cats = cats,
+                    onPick = { catId ->
+                        swipeCat = null
+                        scope.launch(Dispatchers.IO) {
+                            TxActions.save(ctx, t, TxForm(t.type, t.amount, t.merchant, catId, t.occurredAt, t.memo))
+                        }
+                    },
+                    onDismiss = { swipeCat = null }
+                )
+            }
+
+            Detail.target?.let { d ->
+                DetailSheet(target = d, catMap = catMap, onDismiss = { Detail.close() })
             }
         }
     }

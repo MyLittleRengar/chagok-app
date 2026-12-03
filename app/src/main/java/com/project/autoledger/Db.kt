@@ -146,6 +146,37 @@ interface FavDao {
     suspend fun deleteAll()
 }
 
+@Entity(tableName = "inbox")
+data class InboxEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val text: String,
+    val tab: String?,
+    val at: Long,
+    val seen: Boolean = false
+)
+
+@Dao
+interface InboxDao {
+    @Insert
+    suspend fun insert(i: InboxEntity)
+
+    @Query("SELECT * FROM inbox ORDER BY at DESC LIMIT 100")
+    fun all(): Flow<List<InboxEntity>>
+
+    @Query("SELECT COUNT(*) FROM inbox WHERE seen = 0")
+    fun unread(): Flow<Int>
+
+    @Query("UPDATE inbox SET seen = 1 WHERE seen = 0")
+    suspend fun markAllRead()
+
+    @Query("DELETE FROM inbox WHERE at < :before")
+    suspend fun deleteBefore(before: Long)
+
+    @Query("DELETE FROM inbox")
+    suspend fun deleteAll()
+}
+
 // ───────── 수집 기록 (폰 안에서만, 마스킹된 문구) ─────────
 @Entity(tableName = "capture", indices = [Index(value = ["receivedAt"])])
 data class CaptureEntity(
@@ -266,12 +297,22 @@ private val MIGRATION_4_5 = object : Migration(4, 5) {
     }
 }
 
+private val MIGRATION_5_6 = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `inbox` (" +
+                    "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `title` TEXT NOT NULL, " +
+                    "`text` TEXT NOT NULL, `tab` TEXT, `at` INTEGER NOT NULL, `seen` INTEGER NOT NULL)"
+        )
+    }
+}
+
 @Database(
     entities = [
         TxEntity::class, CaptureEntity::class, CandidateEntity::class,
-        CatEntity::class, BudgetEntity::class, FavEntity::class
+        CatEntity::class, BudgetEntity::class, FavEntity::class, InboxEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class AppDb : RoomDatabase() {
@@ -281,12 +322,13 @@ abstract class AppDb : RoomDatabase() {
     abstract fun catDao(): CatDao
     abstract fun budgetDao(): BudgetDao
     abstract fun favDao(): FavDao
+    abstract fun inboxDao(): InboxDao
 
     companion object {
         @Volatile private var inst: AppDb? = null
         fun get(ctx: Context): AppDb = inst ?: synchronized(this) {
             inst ?: Room.databaseBuilder(ctx.applicationContext, AppDb::class.java, "ledger.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                 .build().also { inst = it }
         }
     }

@@ -22,6 +22,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Calendar
 import kotlin.math.abs
+import androidx.compose.foundation.clickable
 
 private class MonthRow(val label: String, val exp: Long, val inc: Long)
 
@@ -36,7 +37,7 @@ private fun Legend(color: Color, text: String) {
 
 /** series마다 같은 순서의 값 목록을 받아 막대를 그림. highlight가 0 이상이면 그 막대만 진하게 */
 @Composable
-private fun BarChart(
+fun BarChart(
     labels: List<String>,
     series: List<List<Long>>,
     colors: List<Color>,
@@ -196,7 +197,11 @@ fun StatsScreen(
                     val top = stats.byCat.first().sum
                     Spacer(Modifier.height(8.dp))
                     stats.byCat.take(6).forEachIndexed { i, c ->
-                        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            Modifier.fillMaxWidth().clickable(enabled = c.id != null) { c.id?.let { Detail.openCategory(it) } }
+                                .padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Text("${i + 1}", Modifier.width(18.dp), color = sub, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             CategoryBadge(emojiOf(c.name), c.color, 34.dp)
                             Spacer(Modifier.width(10.dp))
@@ -222,7 +227,10 @@ fun StatsScreen(
                 } else {
                     top5.forEachIndexed { i, t ->
                         if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            Modifier.fillMaxWidth().clickable { Detail.openMerchant(t.merchant) }.padding(vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             CategoryBadge(emojiOf(t.categoryId?.let { catMap[it]?.name }), hexColor(t.categoryId?.let { catMap[it]?.color }), 38.dp)
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {

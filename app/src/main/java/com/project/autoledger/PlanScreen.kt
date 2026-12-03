@@ -52,14 +52,15 @@ fun PlanScreen(
             Modifier.horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            listOf("예산", "저축 목표", "반복 지출").forEachIndexed { i, label ->
+            listOf("예산", "저축 목표", "반복 지출", "예정표").forEachIndexed { i, label ->
                 FilterChip(selected = sub == i, onClick = { sub = i }, label = { Text(label) })
             }
         }
         when (sub) {
             0 -> BudgetPane(ym, onMonth, txs, cats, budgets)
             1 -> GoalsPane()
-            else -> RecurringPane(cats, catMap)
+            2 -> RecurringPane(cats, catMap)
+            else -> SchedulePane(ym, onMonth, txs, budgets)
         }
     }
 }

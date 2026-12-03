@@ -28,6 +28,7 @@ abstract class RefreshWidget : AppWidgetProvider() {
 class SpendWidget : RefreshWidget()
 class TodayWidget : RefreshWidget()
 class BudgetWidget : RefreshWidget()
+class CalendarWidget : RefreshWidget()
 
 object WidgetUpdater {
     suspend fun refresh(ctx: Context) {
@@ -37,7 +38,8 @@ object WidgetUpdater {
         val spendIds = ids(SpendWidget::class.java)
         val todayIds = ids(TodayWidget::class.java)
         val budgetIds = ids(BudgetWidget::class.java)
-        if (spendIds.isEmpty() && todayIds.isEmpty() && budgetIds.isEmpty()) return
+        val calIds = ids(CalendarWidget::class.java)
+        if (spendIds.isEmpty() && todayIds.isEmpty() && budgetIds.isEmpty() && calIds.isEmpty()) return
 
         val db = AppDb.get(app)
         val ym = YM.now()
@@ -101,6 +103,59 @@ object WidgetUpdater {
             )
             v.setOnClickPendingIntent(R.id.t_root, open)
             mgr.updateAppWidget(todayIds, v)
+        }
+
+        // 달력 위젯
+        if (calIds.isNotEmpty()) {
+            val days = ym.daysIn()
+            val exp = LongArray(days)
+            for (t in txs) {
+                if (t.type != "expense") continue
+                val i = dayIdx(t.occurredAt, ym.start())
+                if (i in 0 until days) exp[i] += t.amount
+            }
+            val maxExp = (exp.maxOrNull() ?: 0L).coerceAtLeast(1L)
+            val lead = java.util.Calendar.getInstance().apply { timeInMillis = ym.start() }
+                .get(java.util.Calendar.DAY_OF_WEEK) - 1
+            val todayIdx = dayIdx(now, ym.start())
+            val openTx = PendingIntent.getActivity(
+                app, 12,
+                Intent(app, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    .putExtra("tab", "tx"),
+                flags
+            )
+
+            val v = RemoteViews(app.packageName, R.layout.widget_calendar)
+            v.setTextViewText(R.id.cal_title, "${ym.m + 1}월 지출 달력")
+            v.removeAllViews(R.id.cal_rows)
+            val weeks = (lead + days + 6) / 7
+            for (w in 0 until weeks) {
+                val row = RemoteViews(app.packageName, R.layout.widget_cal_row)
+                for (c in 0 until 7) {
+                    val idx = w * 7 + c - lead
+                    val cell = RemoteViews(app.packageName, R.layout.widget_cal_cell)
+                    if (idx !in 0 until days) {
+                        cell.setTextViewText(R.id.cell_day, "")
+                        cell.setTextViewText(R.id.cell_amt, "")
+                        cell.setInt(R.id.cell_root, "setBackgroundColor", 0)
+                    } else {
+                        val dn = java.util.Calendar.getInstance().apply {
+                            timeInMillis = ym.start()
+                            add(java.util.Calendar.DAY_OF_YEAR, idx)
+                        }.get(java.util.Calendar.DAY_OF_MONTH)
+                        cell.setTextViewText(R.id.cell_day, dn.toString())
+                        cell.setTextViewText(R.id.cell_amt, if (hidden || exp[idx] == 0L) "" else shortWon(exp[idx]))
+                        val alpha = if (hidden || exp[idx] == 0L) 0 else (40 + 120 * exp[idx] / maxExp).toInt()
+                        cell.setInt(R.id.cell_root, "setBackgroundColor", android.graphics.Color.argb(alpha, 255, 255, 255))
+                        if (idx == todayIdx) cell.setTextColor(R.id.cell_day, 0xFFFFF59D.toInt())
+                    }
+                    row.addView(R.id.cal_row, cell)
+                }
+                v.addView(R.id.cal_rows, row)
+            }
+            v.setOnClickPendingIntent(R.id.cal_root, openTx)
+            mgr.updateAppWidget(calIds, v)
         }
 
         // 카테고리 예산 위젯

@@ -17,7 +17,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-data class CatSum(val name: String, val color: Color, val sum: Long)
+data class CatSum(val name: String, val color: Color, val sum: Long, val id: String? = null)
 data class MonthStats(val expense: Long, val income: Long, val byCat: List<CatSum>, val uncat: Int)
 
 fun computeStats(txs: List<TxEntity>, catMap: Map<String, CatEntity>): MonthStats {
@@ -39,7 +39,7 @@ fun computeStats(txs: List<TxEntity>, catMap: Map<String, CatEntity>): MonthStat
     }
     val byCat = sums.entries.map { (id, sum) ->
         val c = id?.let { catMap[it] }
-        CatSum(c?.name ?: "미분류", hexColor(c?.color ?: "#9ca3af"), sum)
+        CatSum(c?.name ?: "미분류", hexColor(c?.color ?: "#9ca3af"), sum, id)
     }.sortedByDescending { it.sum }
     return MonthStats(expense, income, byCat, uncat)
 }
@@ -229,6 +229,8 @@ fun HomeScreen(
 
                 "mini" -> item(key = "c-mini") { MiniRow(avg, stats.byCat.firstOrNull(), biggest) }
 
+                "note" -> item(key = "c-note") { NoteCard(ym) }
+
                 "category" -> item(key = "c-category") {
                     AppCard {
                         Text("카테고리", fontWeight = FontWeight.Bold)
@@ -242,7 +244,8 @@ fun HomeScreen(
                             Spacer(Modifier.height(8.dp))
                             stats.byCat.take(6).forEach { c ->
                                 Row(
-                                    Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                    Modifier.fillMaxWidth().clickable(enabled = c.id != null) { c.id?.let { Detail.openCategory(it) } }
+                                        .padding(vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     CategoryBadge(emojiOf(c.name), c.color, 36.dp)

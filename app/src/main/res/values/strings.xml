@@ -11,4 +11,5 @@
     <string name="sc_stats_long">통계 보기</string>
     <string name="sc_plan">계획</string>
     <string name="sc_plan_long">예산·저축 목표 보기</string>
+    <string name="widget_cal_desc">한 달 지출을 날짜별로 보여주는 달력이에요</string>
 </resources>

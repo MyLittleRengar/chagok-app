@@ -60,6 +60,12 @@ object Notify {
         actions: List<NotificationCompat.Action> = emptyList(),
         tab: String? = null
     ) {
+        CoroutineScope(Dispatchers.IO).launch {
+            runCatching {
+                AppDb.get(ctx).inboxDao()
+                    .insert(InboxEntity(title = title, text = text, tab = tab, at = System.currentTimeMillis()))
+            }
+        }
         if (!Health.notifOk(ctx)) return
         ensureChannels(ctx)
         val b = NotificationCompat.Builder(ctx, channel)

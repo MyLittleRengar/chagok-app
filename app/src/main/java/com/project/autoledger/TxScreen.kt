@@ -244,7 +244,9 @@ fun TxScreen(
     onOpen: (TxEntity) -> Unit,
     onBulkCategory: (List<String>, String?) -> Unit,
     onBulkDelete: (List<String>) -> Unit,
-    onBulkType: (List<String>, String) -> Unit
+    onBulkType: (List<String>, String) -> Unit,
+    onSwipeDelete: (TxEntity) -> Unit,
+    onSwipeCategory: (TxEntity) -> Unit
 ) {
     val ctx = LocalContext.current
     val db = remember { AppDb.get(ctx) }
@@ -389,11 +391,20 @@ fun TxScreen(
                                 }
                             }
                             items.forEachIndexed { i, t ->
-                                if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                TxRow(
-                                    t, t.categoryId?.let { catMap[it] },
-                                    selectMode = selectMode, selected = t.id in selected
-                                ) { if (selectMode) toggle(t.id) else onOpen(t) }
+                                key(t.id) {
+                                    if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                    val c = t.categoryId?.let { catMap[it] }
+                                    if (selectMode) {
+                                        TxRow(t, c, selectMode = true, selected = t.id in selected) { toggle(t.id) }
+                                    } else {
+                                        SwipeTxRow(
+                                            t, c,
+                                            onClick = { onOpen(t) },
+                                            onDelete = { onSwipeDelete(t) },
+                                            onCategory = { onSwipeCategory(t) }
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -566,7 +577,9 @@ fun TxEditor(
                     }
                 }
             }
-
+            if (tx != null && tx.type != "transfer" && tx.merchant != "확인 필요") {
+                TextButton(onClick = { onDismiss(); Detail.openMerchant(tx.merchant) }) { Text("이 가맹점 상세 보기") }
+            }
             Text(
                 "날짜 · ${fmtDateTime(occurred)}", style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant

@@ -217,6 +217,11 @@ fun QuickAccessCard() {
                 onClick = { pinWidget(ctx, BudgetWidget::class.java, fail) }
             ) { Text("예산 위젯") }
         }
+        Spacer(Modifier.height(6.dp))
+        OutlinedButton(
+            shape = RoundedCornerShape(14.dp),
+            onClick = { pinWidget(ctx, CalendarWidget::class.java, fail) }
+        ) { Text("달력 위젯") }
         msg?.let {
             Text(
                 it, style = MaterialTheme.typography.bodySmall,

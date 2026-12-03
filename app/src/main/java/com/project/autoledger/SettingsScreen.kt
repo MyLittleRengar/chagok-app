@@ -58,6 +58,8 @@ private fun StatusRow(
 fun SettingsScreen(
     resumeTick: Int,
     unsynced: Int,
+    unreadInbox: Int,
+    onOpenInbox: () -> Unit,
     onOpenCapture: () -> Unit,
     onShowOnboarding: () -> Unit
 ) {
@@ -104,6 +106,18 @@ fun SettingsScreen(
                 style = MaterialTheme.typography.bodySmall, color = sub,
                 modifier = Modifier.padding(top = 8.dp)
             )
+        }
+        AppCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("알림함", fontWeight = FontWeight.Bold)
+                    Text(
+                        if (unreadInbox > 0) "읽지 않은 알림 ${unreadInbox}건" else "앱이 보낸 알림을 다시 볼 수 있어요",
+                        style = MaterialTheme.typography.bodySmall, color = sub
+                    )
+                }
+                OutlinedButton(onClick = onOpenInbox, shape = RoundedCornerShape(14.dp)) { Text("열기") }
+            }
         }
         ThemeCard()
         HomeCardsCard()
