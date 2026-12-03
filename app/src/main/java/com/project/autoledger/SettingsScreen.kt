@@ -206,6 +206,7 @@ fun SettingsScreen(
                 modifier = Modifier.padding(top = 8.dp)
             )
         }
+        BackupCard()
 
         AppCard {
             Text("수집 상태", fontWeight = FontWeight.Bold)

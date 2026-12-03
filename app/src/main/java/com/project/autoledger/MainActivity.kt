@@ -162,6 +162,7 @@ fun MainShell() {
                 WeeklyReportWorker.schedule(ctx)
                 DailyLimitWorker.schedule(ctx)
                 Health.clearIfOn(ctx)
+                scope.launch(Dispatchers.IO) { ErrorLog.flush(ctx) }
             }
         }
         activity.lifecycle.addObserver(obs)
