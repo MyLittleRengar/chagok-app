@@ -25,6 +25,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.dp
 
 class MainActivity : FragmentActivity() {
     companion object {
@@ -109,6 +111,15 @@ fun AppRoot() {
             // 인터넷이 없어 토큰 갱신에 실패했더라도 저장된 로그인 정보가 있으면 내역을 보여줌
             else -> if (Supa.client.auth.currentSessionOrNull() != null) AuthedEntry() else LoginScreen()
         }
+    }
+}
+
+@Composable
+private fun NavEmoji(emoji: String, badge: Boolean) {
+    if (badge) {
+        BadgedBox(badge = { Badge() }) { Text(emoji, fontSize = 20.sp) }
+    } else {
+        Text(emoji, fontSize = 20.sp)
     }
 }
 
@@ -257,6 +268,9 @@ fun MainShell() {
             }
         }
     } else {
+        val wide = LocalConfiguration.current.screenWidthDp >= 600
+        val navItems = listOf("🏠" to "홈", "🧾" to "내역", "📊" to "통계", "🎯" to "계획", "⚙️" to "설정")
+
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             snackbarHost = { SnackbarHost(snackbar) },
@@ -270,64 +284,83 @@ fun MainShell() {
                 }
             },
             bottomBar = {
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                    listOf("🏠" to "홈", "🧾" to "내역", "📊" to "통계", "🎯" to "계획", "⚙️" to "설정")
-                        .forEachIndexed { i, (emoji, label) ->
+                if (!wide) {
+                    NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                        navItems.forEachIndexed { i, (emoji, label) ->
                             NavigationBarItem(
                                 selected = tab == i,
                                 onClick = {
                                     tab = i
                                     if (i != 1) selectMode = false
                                 },
-                                icon = {
-                                    if (i == 4 && (accessProblem || unreadInbox > 0)) {
-                                        BadgedBox(badge = { Badge() }) { Text(emoji, fontSize = 20.sp) }
-                                    } else {
-                                        Text(emoji, fontSize = 20.sp)
-                                    }
-                                },
+                                icon = { NavEmoji(emoji, i == 4 && (accessProblem || unreadInbox > 0)) },
                                 label = { Text(label, maxLines = 1) }
                             )
                         }
+                    }
                 }
             }
         ) { inner ->
-            Box(Modifier.padding(inner)) {
-                when (tab) {
-                    0 -> HomeScreen(
-                        ym = ym, onMonth = { ymCode = it.y * 12 + it.m },
-                        txs = txs, catMap = catMap, budgetTotal = budgetTotal,
-                        onOpen = { openEditor(it) },
-                        onSeeAll = { filter = "all"; tab = 1 },
-                        onUncat = { filter = "uncat"; tab = 1 }
-                    )
-                    1 -> TxScreen(
-                        ym = ym, onMonth = { ymCode = it.y * 12 + it.m },
-                        txs = txs, cats = cats, catMap = catMap,
-                        filter = filter, onFilter = { filter = it },
-                        selectMode = selectMode, onSelectMode = { selectMode = it },
-                        onOpen = { openEditor(it) },
-                        onBulkCategory = bulkCategory,
-                        onBulkDelete = bulkDelete,
-                        onBulkType = bulkType,
-                        onSwipeDelete = deleteTx,
-                        onSwipeCategory = { swipeCat = it }
-                    )
-                    2 -> StatsScreen(
-                        ym = ym, onMonth = { ymCode = it.y * 12 + it.m },
-                        txs = txs, catMap = catMap
-                    )
-                    3 -> PlanScreen(
-                        ym = ym, onMonth = { ymCode = it.y * 12 + it.m },
-                        txs = txs, cats = cats, catMap = catMap, budgets = budgets
-                    )
-                    else -> SettingsScreen(
-                        resumeTick = resumeTick, unsynced = unsynced,
-                        unreadInbox = unreadInbox,
-                        onOpenInbox = { showInbox = true },
-                        onOpenCapture = { showCapture = true },
-                        onShowOnboarding = { showOnboarding = true }
-                    )
+            Row(Modifier.padding(inner).fillMaxSize()) {
+                if (wide) {
+                    NavigationRail(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        windowInsets = WindowInsets(0, 0, 0, 0)
+                    ) {
+                        Spacer(Modifier.weight(1f))
+                        navItems.forEachIndexed { i, (emoji, label) ->
+                            NavigationRailItem(
+                                selected = tab == i,
+                                onClick = {
+                                    tab = i
+                                    if (i != 1) selectMode = false
+                                },
+                                icon = { NavEmoji(emoji, i == 4 && (accessProblem || unreadInbox > 0)) },
+                                label = { Text(label, maxLines = 1) }
+                            )
+                        }
+                        Spacer(Modifier.weight(1f))
+                    }
+                }
+                Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
+                    Box(Modifier.widthIn(max = 900.dp).fillMaxSize()) {
+                        when (tab) {
+                            0 -> HomeScreen(
+                                ym = ym, onMonth = { ymCode = it.y * 12 + it.m },
+                                txs = txs, catMap = catMap, budgetTotal = budgetTotal,
+                                onOpen = { openEditor(it) },
+                                onSeeAll = { filter = "all"; tab = 1 },
+                                onUncat = { filter = "uncat"; tab = 1 }
+                            )
+                            1 -> TxScreen(
+                                ym = ym, onMonth = { ymCode = it.y * 12 + it.m },
+                                txs = txs, cats = cats, catMap = catMap,
+                                filter = filter, onFilter = { filter = it },
+                                selectMode = selectMode, onSelectMode = { selectMode = it },
+                                onOpen = { openEditor(it) },
+                                onBulkCategory = bulkCategory,
+                                onBulkDelete = bulkDelete,
+                                onBulkType = bulkType,
+                                onSwipeDelete = deleteTx,
+                                onSwipeCategory = { swipeCat = it }
+                            )
+                            2 -> StatsScreen(
+                                ym = ym, onMonth = { ymCode = it.y * 12 + it.m },
+                                txs = txs, catMap = catMap
+                            )
+                            3 -> PlanScreen(
+                                ym = ym, onMonth = { ymCode = it.y * 12 + it.m },
+                                txs = txs, cats = cats, catMap = catMap, budgets = budgets
+                            )
+                            else -> SettingsScreen(
+                                resumeTick = resumeTick, unsynced = unsynced,
+                                unreadInbox = unreadInbox,
+                                onOpenInbox = { showInbox = true },
+                                onOpenCapture = { showCapture = true },
+                                onShowOnboarding = { showOnboarding = true }
+                            )
+                        }
+                    }
                 }
             }
         }

@@ -249,6 +249,8 @@ fun SettingsScreen(
 
         AlertSettingsCard()
         QuickAccessCard()
+        SmsCard(resumeTick)
+        A11yCard()
 
         AppCard {
             Text("테스트", fontWeight = FontWeight.Bold)

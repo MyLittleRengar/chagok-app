@@ -27,6 +27,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 
 val BrandGradient = Brush.linearGradient(
     listOf(Color(0xFF6366F1), Color(0xFF8B5CF6), Color(0xFFD946EF))
@@ -162,7 +164,8 @@ fun AppCard(
 @Composable
 fun CategoryBadge(emoji: String, color: Color, badgeSize: Dp = 44.dp) {
     Box(
-        Modifier.size(badgeSize).clip(RoundedCornerShape(14.dp)).background(color.copy(alpha = 0.3f)),
+        Modifier.size(badgeSize).clip(RoundedCornerShape(14.dp)).background(color.copy(alpha = 0.3f))
+            .clearAndSetSemantics { },
         contentAlignment = Alignment.Center
     ) {
         Text(emoji, fontSize = (badgeSize.value * 0.45f).sp)
@@ -201,9 +204,10 @@ fun GradientButton(
     enabled: Boolean = true
 ) {
     Box(
-        modifier.height(52.dp).clip(RoundedCornerShape(16.dp))
+        modifier.heightIn(min = 52.dp).clip(RoundedCornerShape(16.dp))
             .background(BrandGradient, alpha = if (enabled) 1f else 0.5f)
-            .clickable(enabled = enabled, onClick = onClick),
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(text, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)

@@ -14,6 +14,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 
 /** 왼쪽으로 밀면 삭제, 오른쪽으로 밀면 카테고리 선택 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -38,6 +41,12 @@ fun SwipeTxRow(
 
     SwipeToDismissBox(
         state = state,
+        modifier = Modifier.semantics {
+            customActions = buildList {
+                add(CustomAccessibilityAction("삭제") { onDelete(); true })
+                if (tx.type != "transfer") add(CustomAccessibilityAction("분류 바꾸기") { onCategory(); true })
+            }
+        },
         enableDismissFromStartToEnd = tx.type != "transfer",
         backgroundContent = {
             val dir = state.dismissDirection

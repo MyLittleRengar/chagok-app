@@ -16,6 +16,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 
 data class CatSum(val name: String, val color: Color, val sum: Long, val id: String? = null)
 data class MonthStats(val expense: Long, val income: Long, val byCat: List<CatSum>, val uncat: Int)
@@ -50,8 +56,14 @@ fun MonthBar(ym: YM, onChange: (YM) -> Unit) {
     val canNext = ym.start() < YM.now().start()
     Box(Modifier.fillMaxWidth()) {
         Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { onChange(ym.prev()) }) { Text("‹", fontSize = 26.sp) }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            TextButton(
+                onClick = { onChange(ym.prev()) },
+                modifier = Modifier.semantics { contentDescription = "이전 달" }
+            ) { Text("‹", fontSize = 26.sp) }
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.semantics(mergeDescendants = true) {}
+            ) {
                 Text(ym.label(), fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 ym.rangeLabel()?.let {
                     Text(
@@ -60,11 +72,15 @@ fun MonthBar(ym: YM, onChange: (YM) -> Unit) {
                     )
                 }
             }
-            TextButton(onClick = { onChange(ym.next()) }, enabled = canNext) { Text("›", fontSize = 26.sp) }
+            TextButton(
+                onClick = { onChange(ym.next()) }, enabled = canNext,
+                modifier = Modifier.semantics { contentDescription = "다음 달" }
+            ) { Text("›", fontSize = 26.sp) }
         }
         TextButton(
             onClick = { MaskPref.set(ctx, !MaskPref.on) },
             modifier = Modifier.align(Alignment.CenterEnd)
+                .semantics { contentDescription = if (MaskPref.on) "금액 보이기" else "금액 가리기" }
         ) { Text(if (MaskPref.on) "🙈" else "👁️", fontSize = 18.sp) }
     }
 }
@@ -144,14 +160,17 @@ fun HomeScreen(
     val perDay = if (budgetTotal > 0) (budgetTotal - (stats.expense - todaySpent)) / leftDays else 0L
     val showToday = isCurrent && budgetTotal > 0
 
-    LazyColumn(
+    val full: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(minSize = 360.dp),
         contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 96.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item { MonthBar(ym, onMonth) }
+        item(span = full) { MonthBar(ym, onMonth) }
 
         // 요약 카드
-        item {
+        item(span = full) {
             Column(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))
                     .background(BrandGradient).padding(22.dp)
@@ -202,7 +221,7 @@ fun HomeScreen(
 
         // 미분류 알림
         if (stats.uncat > 0) {
-            item {
+            item(span = full) {
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
                         .background(if (dark) Color(0x33F59E0B) else Color(0xFFFEF3C7))
@@ -227,7 +246,7 @@ fun HomeScreen(
             when (id) {
                 "today" -> if (showToday) item(key = "c-today") { TodayCard(todaySpent, perDay) }
 
-                "mini" -> item(key = "c-mini") { MiniRow(avg, stats.byCat.firstOrNull(), biggest) }
+                "mini" -> item(key = "c-mini", span = full) { MiniRow(avg, stats.byCat.firstOrNull(), biggest) }
 
                 "note" -> item(key = "c-note") { NoteCard(ym) }
 

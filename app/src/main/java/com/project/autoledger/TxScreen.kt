@@ -33,10 +33,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Calendar
 import java.util.UUID
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 
-private val Amber = Color(0xFFD97706)
-private val Blue = Color(0xFF3B82F6)
-
+private val Amber: Color @Composable get() = if (isAppDark()) Color(0xFFFBBF24) else Color(0xFFB45309)
+private val Blue: Color @Composable get() = if (isAppDark()) Color(0xFF60A5FA) else Color(0xFF2563EB)
 data class TxForm(
     val type: String,
     val amount: Long,
@@ -127,6 +128,7 @@ fun TxRow(
             .clip(RoundedCornerShape(12.dp))
             .background(if (selected) primary.copy(alpha = 0.1f) else Color.Transparent)
             .clickable(onClick = onClick)
+            .semantics(mergeDescendants = true) { if (selectMode) this.selected = selected }
             .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

@@ -19,6 +19,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Calendar
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 
 /** 기간 시작일부터 며칠째인지 (0부터) */
 fun dayIdx(ms: Long, startMs: Long): Int =
@@ -85,12 +88,19 @@ fun CalendarGrid(ym: YM, txs: List<TxEntity>, selected: Int, onSelect: (Int) -> 
                         }.get(Calendar.DAY_OF_MONTH)
                         val today = idx == todayIdx
                         val shape = RoundedCornerShape(10.dp)
+                        val desc = "${dayNum}일" +
+                                (if (exp > 0) ", 지출 ${spokenWon(exp)}" else ", 지출 없음") +
+                                (if (inc > 0) ", 수입 ${spokenWon(inc)}" else "")
 
                         Column(
                             Modifier.weight(1f).aspectRatio(0.8f).clip(shape)
                                 .background(if (exp > 0) primary.copy(alpha = 0.08f + 0.3f * ratio) else Color.Transparent)
                                 .then(if (selected == idx) Modifier.border(2.dp, primary, shape) else Modifier)
                                 .clickable { onSelect(idx) }
+                                .clearAndSetSemantics {
+                                    contentDescription = desc
+                                    this.selected = (selected == idx)
+                                }
                                 .padding(2.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.SpaceBetween

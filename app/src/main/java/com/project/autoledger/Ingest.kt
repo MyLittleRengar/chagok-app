@@ -35,9 +35,24 @@ object Ingest {
             val canceled = listOfNotNull(title, text).any { it.contains("취소") }
             return if (canceled) Outcome.CANCELED else Outcome.NO_MATCH
         }
+        val dao = AppDb.get(ctx).txDao()
         val now = System.currentTimeMillis()
+
+        // 같은 결제를 앱 알림과 문자가 각각 알려주는 경우 (3분 안, 같은 금액·종류, 서로 다른 경로)
+        val twin = dao.between(now - 180_000L, now + 180_000L).firstOrNull { o ->
+            o.amount == p.amount && o.type == p.type &&
+                    o.cardName.startsWith("sms:") != pkg.startsWith("sms:")
+        }
+        if (twin != null) {
+            if (twin.merchant == "확인 필요" && p.merchant != "확인 필요") {
+                dao.upsert(twin.copy(merchant = p.merchant, synced = false, editedAt = now))
+                SyncWorker.enqueue(ctx)
+            }
+            return Outcome.DUPLICATE
+        }
+
         val hash = sha256("${p.amount}|${p.merchant}|${now / 60_000}")   // 분 단위 중복 방지
-        val rowId = AppDb.get(ctx).txDao().insert(
+        val rowId = dao.insert(
             TxEntity(
                 amount = p.amount, type = p.type, merchant = p.merchant,
                 cardName = pkg, occurredAt = now, dedupeHash = hash
