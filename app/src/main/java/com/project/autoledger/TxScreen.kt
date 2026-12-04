@@ -122,23 +122,39 @@ fun TxRow(
     val primary = MaterialTheme.colorScheme.primary
 
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
             .background(if (selected) primary.copy(alpha = 0.1f) else Color.Transparent)
-            .clickable(onClick = onClick).padding(vertical = 10.dp),
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (selectMode) {
             Box(
-                Modifier.padding(start = 4.dp, end = 10.dp).size(22.dp).clip(CircleShape)
+                Modifier
+                    .padding(start = 4.dp, end = 10.dp)
+                    .size(22.dp)
+                    .clip(CircleShape)
                     .background(if (selected) primary else Color.Transparent)
-                    .border(2.dp, if (selected) primary else MaterialTheme.colorScheme.outline, CircleShape),
+                    .border(
+                        2.dp,
+                        if (selected) primary else MaterialTheme.colorScheme.outline,
+                        CircleShape
+                    ),
                 contentAlignment = Alignment.Center
             ) {
-                if (selected) Text("✓", color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.labelSmall)
+                if (selected) Text(
+                    "✓",
+                    color = MaterialTheme.colorScheme.onPrimary,
+                    style = MaterialTheme.typography.labelSmall
+                )
             }
         }
         CategoryBadge(
-            if (transfer) "🔁" else if (income) (cat?.let { emojiOf(it.name) } ?: "💰") else emojiOf(cat?.name),
+            if (transfer) "🔁" else if (income) (cat?.let { emojiOf(it.name) } ?: "💰") else emojiOf(
+                cat?.name
+            ),
             if (transfer) Color(0xFF9CA3AF) else hexColor(cat?.color)
         )
         Spacer(Modifier.width(12.dp))
@@ -149,7 +165,11 @@ fun TxRow(
             )
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 val sub = MaterialTheme.colorScheme.onSurfaceVariant
-                Text(fmtTime(tx.occurredAt), style = MaterialTheme.typography.bodySmall, color = sub)
+                Text(
+                    fmtTime(tx.occurredAt),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = sub
+                )
                 if (transfer) {
                     Text("이체", style = MaterialTheme.typography.bodySmall, color = sub)
                 } else if (!income) {
@@ -167,8 +187,11 @@ fun TxRow(
             }
             if (tags.isNotEmpty()) {
                 Text(
-                    tags.joinToString(" ") { "#$it" }, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodySmall, color = primary
+                    tags.joinToString(" ") { "#$it" },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = primary
                 )
             }
         }
@@ -206,13 +229,22 @@ private fun SelectionBar(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                "${count}개", Modifier.padding(horizontal = 8.dp).weight(1f),
+                "${count}개", Modifier
+                    .padding(horizontal = 8.dp)
+                    .weight(1f),
                 color = fg, fontWeight = FontWeight.SemiBold
             )
             Box {
-                TextButton(onClick = { menu = true }, enabled = count > 0) { Text("분류 ▾", color = fg) }
+                TextButton(onClick = { menu = true }, enabled = count > 0) {
+                    Text(
+                        "분류 ▾",
+                        color = fg
+                    )
+                }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(text = { Text("미분류로") }, onClick = { menu = false; onCategory(null) })
+                    DropdownMenuItem(
+                        text = { Text("미분류로") },
+                        onClick = { menu = false; onCategory(null) })
                     cats.filter { it.kind != "income" }.forEach { c ->
                         DropdownMenuItem(
                             text = { Text("${emojiOf(c.name)} ${c.name}") },
@@ -220,11 +252,20 @@ private fun SelectionBar(
                         )
                     }
                     HorizontalDivider()
-                    DropdownMenuItem(text = { Text("🔁 이체로 표시") }, onClick = { menu = false; onType("transfer") })
-                    DropdownMenuItem(text = { Text("이체 표시 해제") }, onClick = { menu = false; onType("expense") })
+                    DropdownMenuItem(
+                        text = { Text("🔁 이체로 표시") },
+                        onClick = { menu = false; onType("transfer") })
+                    DropdownMenuItem(
+                        text = { Text("이체 표시 해제") },
+                        onClick = { menu = false; onType("expense") })
                 }
             }
-            TextButton(onClick = onDelete, enabled = count > 0) { Text("삭제", color = Color(0xFFFCA5A5)) }
+            TextButton(onClick = onDelete, enabled = count > 0) {
+                Text(
+                    "삭제",
+                    color = Color(0xFFFCA5A5)
+                )
+            }
             TextButton(onClick = onCancel) { Text("취소", color = fg) }
         }
     }
@@ -255,6 +296,13 @@ fun TxScreen(
     var span by rememberSaveable { mutableStateOf("month") }   // month 또는 all
     var day by rememberSaveable { mutableIntStateOf(-1) }
     var selected by remember { mutableStateOf(setOf<String>()) }
+    var showAdv by rememberSaveable { mutableStateOf(false) }
+    var fromMs by rememberSaveable { mutableLongStateOf(0L) }   // 0이면 제한 없음
+    var toMs by rememberSaveable { mutableLongStateOf(0L) }     // 그 날 0시, 0이면 제한 없음
+    var minAmt by rememberSaveable { mutableStateOf("") }
+    var maxAmt by rememberSaveable { mutableStateOf("") }
+    var sort by rememberSaveable { mutableStateOf("date") }     // date, old, big, small
+
 
     LaunchedEffect(ym) { day = -1 }
     LaunchedEffect(selectMode) { if (!selectMode) selected = emptySet() }
@@ -262,15 +310,20 @@ fun TxScreen(
     // 전체 기간 검색: 폰에 저장된 모든 달에서 찾음
     val allMode = span == "all" && mode == "list"
     val kwDb = remember(query) { query.trim().removePrefix("#").replace("%", "").replace("_", "") }
-    val allFlow = remember(allMode, kwDb) {
-        if (allMode) db.txDao().searchAll(kwDb) else emptyFlow<List<TxEntity>>()
+    val minV = minAmt.toLongOrNull() ?: 0L
+    val maxV = maxAmt.toLongOrNull() ?: Long.MAX_VALUE
+    val fromV = fromMs
+    val toV = if (toMs > 0L) toMs + 86_400_000L else Long.MAX_VALUE
+    val allFlow = remember(allMode, kwDb, fromV, toV, minV, maxV) {
+        if (allMode) db.txDao()
+            .searchAdv(kwDb, fromV, toV, minV, maxV) else emptyFlow<List<TxEntity>>()
     }
     val allTxs by allFlow.collectAsState(initial = emptyList())
     val source = if (allMode) allTxs else txs
 
-    val list = remember(source, filter, query, catMap) {
+    val list = remember(source, filter, query, catMap, fromV, toV, minV, maxV, sort) {
         val kw = query.trim().removePrefix("#").lowercase()
-        source.filter { t ->
+        val base = source.filter { t ->
             when (filter) {
                 "expense" -> t.type == "expense"
                 "income" -> t.type == "income"
@@ -280,9 +333,17 @@ fun TxScreen(
             } && (kw.isEmpty() ||
                     t.merchant.lowercase().contains(kw) ||
                     t.memo.lowercase().contains(kw) ||
-                    t.tags.lowercase().contains(kw))
+                    t.tags.lowercase().contains(kw)) &&
+                    t.occurredAt >= fromV && t.occurredAt < toV && t.amount in minV..maxV
+        }
+        when (sort) {
+            "old" -> base.sortedBy { it.occurredAt }
+            "big" -> base.sortedByDescending { it.amount }
+            "small" -> base.sortedBy { it.amount }
+            else -> base
         }
     }
+    val flat = sort == "big" || sort == "small"
     val groups = remember(list) { list.groupBy { startOfDay(it.occurredAt) }.toList() }
     val spend = remember(list) { list.filter { it.type == "expense" }.sumOf { it.amount } }
 
@@ -338,8 +399,14 @@ fun TxScreen(
                         Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        FilterChip(selected = span == "month", onClick = { span = "month" }, label = { Text("이번 기간") })
-                        FilterChip(selected = span == "all", onClick = { span = "all" }, label = { Text("전체 기간") })
+                        FilterChip(
+                            selected = span == "month",
+                            onClick = { span = "month" },
+                            label = { Text("이번 기간") })
+                        FilterChip(
+                            selected = span == "all",
+                            onClick = { span = "all" },
+                            label = { Text("전체 기간") })
                         Spacer(Modifier.width(4.dp))
                         listOf(
                             "all" to "전체", "expense" to "지출", "income" to "수입",
@@ -353,9 +420,73 @@ fun TxScreen(
                     }
                 }
                 item {
+                    val active = listOf(
+                        fromMs > 0L,
+                        toMs > 0L,
+                        minAmt.isNotEmpty(),
+                        maxAmt.isNotEmpty(),
+                        sort != "date"
+                    )
+                        .count { it }
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = { showAdv = !showAdv }) {
+                            Text((if (showAdv) "상세 필터 닫기" else "상세 필터") + if (active > 0) " ($active)" else "")
+                        }
+                        if (showAdv) {
+                            AppCard {
+                                Text("기간", style = MaterialTheme.typography.labelLarge)
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    OutlinedButton(
+                                        onClick = { pickDate(ctx, fromMs) { fromMs = it } },
+                                        shape = RoundedCornerShape(14.dp)
+                                    ) { Text(if (fromMs > 0L) dayLabelY(fromMs) else "시작일") }
+                                    Text("~")
+                                    OutlinedButton(
+                                        onClick = { pickDate(ctx, toMs) { toMs = it } },
+                                        shape = RoundedCornerShape(14.dp)
+                                    ) { Text(if (toMs > 0L) dayLabelY(toMs) else "종료일") }
+                                    if (fromMs > 0L || toMs > 0L) {
+                                        TextButton(onClick = {
+                                            fromMs = 0L; toMs = 0L
+                                        }) { Text("지우기") }
+                                    }
+                                }
+                                Spacer(Modifier.height(10.dp))
+                                Text("금액", style = MaterialTheme.typography.labelLarge)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    AmountField(minAmt, { minAmt = it }, "최소", Modifier.weight(1f))
+                                    AmountField(maxAmt, { maxAmt = it }, "최대", Modifier.weight(1f))
+                                }
+                                Spacer(Modifier.height(10.dp))
+                                Text("정렬", style = MaterialTheme.typography.labelLarge)
+                                Row(
+                                    Modifier.horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    listOf(
+                                        "date" to "최신순", "old" to "오래된 순",
+                                        "big" to "금액 큰 순", "small" to "금액 작은 순"
+                                    ).forEach { (k, label) ->
+                                        FilterChip(
+                                            selected = sort == k,
+                                            onClick = { sort = k },
+                                            label = { Text(label) })
+                                    }
+                                }
+                                TextButton(onClick = {
+                                    fromMs = 0L; toMs = 0L; minAmt = ""; maxAmt = ""; sort = "date"
+                                }) { Text("필터 초기화") }
+                            }
+                        }
+                    }
+                }
+                item {
                     Text(
                         "${list.size}건 · 지출 ${won(spend)}" +
-                                if (allMode && allTxs.size >= 300) " · 최근 300건까지 보여줘요" else "",
+                                if (allMode && allTxs.size >= 500) " · 최근 500건까지 보여줘요" else "",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -364,19 +495,59 @@ fun TxScreen(
                 if (list.isEmpty()) {
                     item {
                         Column(
-                            Modifier.fillMaxWidth().padding(vertical = 48.dp),
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 48.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text("🔍", style = MaterialTheme.typography.headlineMedium)
-                            Text("조건에 맞는 내역이 없어요", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                "조건에 맞는 내역이 없어요",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
 
-                groups.forEach { (dayStart, items) ->
+                if (flat) {
+                    item(key = "flat") {
+                        AppCard {
+                            list.take(300).forEachIndexed { i, t ->
+                                key(t.id) {
+                                    if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                    val c = t.categoryId?.let { catMap[it] }
+                                    Text(
+                                        dayLabelY(t.occurredAt),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(top = 8.dp)
+                                    )
+                                    if (selectMode) {
+                                        TxRow(
+                                            t,
+                                            c,
+                                            selectMode = true,
+                                            selected = t.id in selected
+                                        ) { toggle(t.id) }
+                                    } else {
+                                        SwipeTxRow(
+                                            t, c,
+                                            onClick = { onOpen(t) },
+                                            onDelete = { onSwipeDelete(t) },
+                                            onCategory = { onSwipeCategory(t) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else groups.forEach { (dayStart, items) ->
                     item(key = dayStart) {
                         AppCard {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
                                 Text(
                                     if (allMode) dayLabelY(dayStart) else dayLabel(dayStart),
                                     style = MaterialTheme.typography.labelLarge,
@@ -395,7 +566,12 @@ fun TxScreen(
                                     if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                                     val c = t.categoryId?.let { catMap[it] }
                                     if (selectMode) {
-                                        TxRow(t, c, selectMode = true, selected = t.id in selected) { toggle(t.id) }
+                                        TxRow(
+                                            t,
+                                            c,
+                                            selectMode = true,
+                                            selected = t.id in selected
+                                        ) { toggle(t.id) }
                                     } else {
                                         SwipeTxRow(
                                             t, c,
@@ -445,7 +621,8 @@ fun TxScreen(
                 cats = cats,
                 onCategory = { catId ->
                     // 카테고리는 지출에만 의미가 있어서 지출 건만 바꿈
-                    val ids = source.filter { it.id in selected && it.type == "expense" }.map { it.id }
+                    val ids =
+                        source.filter { it.id in selected && it.type == "expense" }.map { it.id }
                     if (ids.isNotEmpty()) onBulkCategory(ids, catId)
                     onSelectMode(false)
                 },
@@ -471,7 +648,9 @@ fun TxEditor(
     cats: List<CatEntity>,
     onDismiss: () -> Unit,
     onSave: (TxForm) -> Unit,
-    onDelete: (TxEntity) -> Unit
+    onDelete: (TxEntity) -> Unit,
+    draft: TxForm? = null,
+    hint: String? = null
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -479,12 +658,22 @@ fun TxEditor(
     val favs by db.favDao().all().collectAsState(initial = emptyList())
 
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var type by remember { mutableStateOf(tx?.type ?: "expense") }
-    var amountText by remember { mutableStateOf(tx?.amount?.toString() ?: "") }
-    var merchant by remember { mutableStateOf(tx?.merchant?.takeIf { it != "확인 필요" } ?: "") }
-    var categoryId by remember { mutableStateOf(tx?.categoryId) }
-    var occurred by remember { mutableLongStateOf(tx?.occurredAt ?: System.currentTimeMillis()) }
-    var memo by remember { mutableStateOf(tx?.memo ?: "") }
+    var type by remember { mutableStateOf(tx?.type ?: draft?.type ?: "expense") }
+    var amountText by remember {
+        mutableStateOf(
+            tx?.amount?.toString() ?: draft?.amount?.takeIf { it > 0L }?.toString() ?: ""
+        )
+    }
+    var merchant by remember {
+        mutableStateOf(tx?.merchant?.takeIf { it != "확인 필요" } ?: draft?.merchant ?: "")
+    }
+    var categoryId by remember { mutableStateOf(tx?.categoryId ?: draft?.categoryId) }
+    var occurred by remember {
+        mutableLongStateOf(
+            tx?.occurredAt ?: draft?.occurredAt ?: System.currentTimeMillis()
+        )
+    }
+    var memo by remember { mutableStateOf(tx?.memo ?: draft?.memo ?: "") }
     var error by remember { mutableStateOf<String?>(null) }
     var note by remember { mutableStateOf<String?>(null) }
 
@@ -494,7 +683,10 @@ fun TxEditor(
         containerColor = MaterialTheme.colorScheme.surface
     ) {
         Column(
-            Modifier.verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding()
+            Modifier
+                .verticalScroll(rememberScrollState())
+                .imePadding()
+                .navigationBarsPadding()
                 .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -502,6 +694,15 @@ fun TxEditor(
                 if (tx == null) "내역 추가" else "내역 수정",
                 style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold
             )
+            if (!hint.isNullOrBlank()) {
+                Text(
+                    hint, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 4, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant).padding(10.dp)
+                )
+            }
 
             if (tx == null && favs.isNotEmpty()) {
                 Text(
@@ -525,9 +726,11 @@ fun TxEditor(
                             trailingIcon = {
                                 Text(
                                     "×",
-                                    modifier = Modifier.clickable {
-                                        scope.launch { Favs.remove(ctx, f.id) }
-                                    }.padding(start = 4.dp, end = 2.dp)
+                                    modifier = Modifier
+                                        .clickable {
+                                            scope.launch { Favs.remove(ctx, f.id) }
+                                        }
+                                        .padding(start = 4.dp, end = 2.dp)
                                 )
                             }
                         )
@@ -536,9 +739,18 @@ fun TxEditor(
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = type == "expense", onClick = { type = "expense"; categoryId = null }, label = { Text("지출") })
-                FilterChip(selected = type == "income", onClick = { type = "income"; categoryId = null }, label = { Text("수입") })
-                FilterChip(selected = type == "transfer", onClick = { type = "transfer"; categoryId = null }, label = { Text("이체") })
+                FilterChip(
+                    selected = type == "expense",
+                    onClick = { type = "expense"; categoryId = null },
+                    label = { Text("지출") })
+                FilterChip(
+                    selected = type == "income",
+                    onClick = { type = "income"; categoryId = null },
+                    label = { Text("수입") })
+                FilterChip(
+                    selected = type == "transfer",
+                    onClick = { type = "transfer"; categoryId = null },
+                    label = { Text("이체") })
             }
 
             OutlinedTextField(
@@ -569,7 +781,9 @@ fun TxEditor(
                             label = { Text("미분류") }
                         )
                     }
-                    items(cats.filter { (type == "income") == (it.kind == "income") }, key = { it.id }) { c ->
+                    items(
+                        cats.filter { (type == "income") == (it.kind == "income") },
+                        key = { it.id }) { c ->
                         FilterChip(
                             selected = categoryId == c.id, onClick = { categoryId = c.id },
                             label = { Text("${emojiOf(c.name)} ${c.name}") }
@@ -612,7 +826,9 @@ fun TxEditor(
                             error = null
                             scope.launch {
                                 val r = Favs.add(ctx, merchant.trim(), amt, type, categoryId)
-                                if (r == null) note = "즐겨찾기에 저장했어요" else { note = null; error = r }
+                                if (r == null) note = "즐겨찾기에 저장했어요" else {
+                                    note = null; error = r
+                                }
                             }
                         }
                     }
@@ -620,13 +836,20 @@ fun TxEditor(
             }
 
             error?.let {
-                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                Text(
+                    it,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall
+                )
             }
             note?.let {
                 Text(it, color = Color(0xFF16A34A), style = MaterialTheme.typography.bodySmall)
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 if (tx != null) {
                     OutlinedButton(
                         onClick = { onDelete(tx) },
@@ -642,7 +865,14 @@ fun TxEditor(
                             amt <= 0L -> error = "금액을 입력해 주세요"
                             merchant.isBlank() -> error = "가맹점 또는 내용을 입력해 주세요"
                             else -> onSave(
-                                TxForm(type, amt, merchant.trim(), categoryId, occurred, memo.trim())
+                                TxForm(
+                                    type,
+                                    amt,
+                                    merchant.trim(),
+                                    categoryId,
+                                    occurred,
+                                    memo.trim()
+                                )
                             )
                         }
                     }
@@ -650,4 +880,15 @@ fun TxEditor(
             }
         }
     }
+}
+
+private fun pickDate(ctx: Context, initial: Long, onPick: (Long) -> Unit) {
+    val c = Calendar.getInstance().apply { if (initial > 0L) timeInMillis = initial }
+    android.app.DatePickerDialog(
+        ctx,
+        { _, y, m, d ->
+            onPick(Calendar.getInstance().apply { clear(); set(y, m, d, 0, 0, 0) }.timeInMillis)
+        },
+        c.get(Calendar.YEAR), c.get(Calendar.MONTH), c.get(Calendar.DAY_OF_MONTH)
+    ).show()
 }

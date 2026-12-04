@@ -1,5 +1,6 @@
 package com.project.autoledger
 
+import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.app.StatusBarManager
 import android.appwidget.AppWidgetManager
@@ -148,6 +149,7 @@ class QuickAddTileService : TileService() {
         if (isLocked) unlockAndRun { launch() } else launch()
     }
 
+    @SuppressLint("StartActivityAndCollapseDeprecated")
     private fun launch() {
         val intent = Intent(this, QuickAddActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (Build.VERSION.SDK_INT >= 34) {
@@ -218,10 +220,16 @@ fun QuickAccessCard() {
             ) { Text("예산 위젯") }
         }
         Spacer(Modifier.height(6.dp))
-        OutlinedButton(
-            shape = RoundedCornerShape(14.dp),
-            onClick = { pinWidget(ctx, CalendarWidget::class.java, fail) }
-        ) { Text("달력 위젯") }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(
+                shape = RoundedCornerShape(14.dp),
+                onClick = { pinWidget(ctx, CalendarWidget::class.java, fail) }
+            ) { Text("달력 위젯") }
+            OutlinedButton(
+                shape = RoundedCornerShape(14.dp),
+                onClick = { pinWidget(ctx, FavWidget::class.java, fail) }
+            ) { Text("즐겨찾기 위젯") }
+        }
         msg?.let {
             Text(
                 it, style = MaterialTheme.typography.bodySmall,

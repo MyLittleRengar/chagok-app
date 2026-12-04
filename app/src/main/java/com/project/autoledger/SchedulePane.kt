@@ -21,6 +21,7 @@ import java.time.ZoneId
 import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit
 import java.util.Locale
+import androidx.compose.ui.platform.LocalContext
 
 @Serializable
 data class SchedRec(
@@ -47,7 +48,8 @@ data class SchedInst(
 
 private class SItem(
     val key: String, val date: LocalDate, val name: String, val amount: Long,
-    val income: Boolean, val tag: String, val status: Int   // 0 완료, 1 예정, 2 확인 필요
+    val income: Boolean, val tag: String, val status: Int,   // 0 완료, 1 예정, 2 확인 필요
+    val rrule: String? = null
 )
 
 private fun clamped(y: Int, m0: Int, d: Int): LocalDate {
@@ -69,12 +71,23 @@ private fun buildItems(
         var found: LocalDate? = null
         for (k in 0..1) {
             val c = clamped(a.year, a.monthValue - 1 + k, r.dayOfMonth)
-            if (!c.isBefore(a) && c.isBefore(b)) { found = c; break }
+            if (!c.isBefore(a) && c.isBefore(b)) {
+                found = c; break
+            }
         }
         val due = found ?: continue
         val start = runCatching { LocalDate.parse(r.startMonth) }.getOrNull()
         if (start != null && start.isAfter(due)) continue
-        out += SItem("r-${r.id}", due, r.name, r.amount, r.type == "income", "반복", if (paid(r.name, r.type)) 0 else st(due))
+        out += SItem(
+            "r-${r.id}",
+            due,
+            r.name,
+            r.amount,
+            r.type == "income",
+            "반복",
+            if (paid(r.name, r.type)) 0 else st(due),
+            CalAdd.rule(r.dayOfMonth)
+        )
     }
     for (i in insts) {
         val s0 = runCatching { LocalDate.parse(i.startMonth) }.getOrNull() ?: continue
@@ -82,12 +95,29 @@ private fun buildItems(
         fun due(n: Int) = clamped(s0.year, s0.monthValue - 1 + n, i.dayOfMonth)
         if (i.paidCount > 0) {
             val last = due(i.paidCount - 1)
-            if (!last.isBefore(a) && last.isBefore(b)) out += SItem("i-${i.id}-p", last, i.name, i.monthlyAmount, false, tag, 0)
+            if (!last.isBefore(a) && last.isBefore(b)) out += SItem(
+                "i-${i.id}-p",
+                last,
+                i.name,
+                i.monthlyAmount,
+                false,
+                tag,
+                0
+            )
         }
         if (i.paidCount < i.totalMonths) {
             val nx = due(i.paidCount)
             if (nx.isBefore(b) && (!nx.isBefore(a) || isCurrent)) {
-                out += SItem("i-${i.id}-n", nx, i.name, i.monthlyAmount, false, tag, st(nx))
+                out += SItem(
+                    "i-${i.id}-n",
+                    nx,
+                    i.name,
+                    i.monthlyAmount,
+                    false,
+                    tag,
+                    st(nx),
+                    CalAdd.rule(i.dayOfMonth, i.totalMonths - i.paidCount)
+                )
             }
         }
     }
@@ -97,16 +127,38 @@ private fun buildItems(
 @Composable
 fun SchedulePane(ym: YM, onMonth: (YM) -> Unit, txs: List<TxEntity>, budgets: List<BudgetEntity>) {
     val sub = MaterialTheme.colorScheme.onSurfaceVariant
+    val ctx = LocalContext.current
     var data by remember { mutableStateOf<Triple<List<SchedRec>, List<SchedInst>, Boolean>?>(null) }
 
     LaunchedEffect(txs) {
         val r = withContext(Dispatchers.IO) {
             runCatching {
                 val recs = Supa.client.from("recurring")
-                    .select(Columns.list("id", "name", "amount", "type", "day_of_month", "active", "start_month"))
+                    .select(
+                        Columns.list(
+                            "id",
+                            "name",
+                            "amount",
+                            "type",
+                            "day_of_month",
+                            "active",
+                            "start_month"
+                        )
+                    )
                     .decodeList<SchedRec>()
                 val insts = Supa.client.from("installments")
-                    .select(Columns.list("id", "name", "kind", "monthly_amount", "total_months", "paid_count", "day_of_month", "start_month"))
+                    .select(
+                        Columns.list(
+                            "id",
+                            "name",
+                            "kind",
+                            "monthly_amount",
+                            "total_months",
+                            "paid_count",
+                            "day_of_month",
+                            "start_month"
+                        )
+                    )
                     .decodeList<SchedInst>()
                 recs to insts
             }
@@ -140,7 +192,13 @@ fun SchedulePane(ym: YM, onMonth: (YM) -> Unit, txs: List<TxEntity>, budgets: Li
         item { MonthBar(ym, onMonth) }
 
         if (data?.third == true) {
-            item { Text("불러오지 못했어요. 인터넷 연결을 확인해 주세요", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            item {
+                Text(
+                    "불러오지 못했어요. 인터넷 연결을 확인해 주세요",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
         }
 
         item {
@@ -151,7 +209,12 @@ fun SchedulePane(ym: YM, onMonth: (YM) -> Unit, txs: List<TxEntity>, budgets: Li
                 }
                 AppCard(Modifier.weight(1f)) {
                     Text("남은 예정 수입", style = MaterialTheme.typography.labelSmall, color = sub)
-                    Text(won(pendingIn), fontWeight = FontWeight.ExtraBold, color = Color(0xFF3B82F6), maxLines = 1)
+                    Text(
+                        won(pendingIn),
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color(0xFF3B82F6),
+                        maxLines = 1
+                    )
                 }
             }
         }
@@ -159,10 +222,15 @@ fun SchedulePane(ym: YM, onMonth: (YM) -> Unit, txs: List<TxEntity>, budgets: Li
         free?.let { f ->
             item {
                 AppCard {
-                    Text("예산에서 예정 지출을 뺀 금액", style = MaterialTheme.typography.bodySmall, color = sub)
+                    Text(
+                        "예산에서 예정 지출을 뺀 금액",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = sub
+                    )
                     Text(
                         if (f >= 0) won(f) else "${won(-f)} 부족",
-                        style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.ExtraBold,
                         color = if (f < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
                     )
                     Text(
@@ -187,9 +255,17 @@ fun SchedulePane(ym: YM, onMonth: (YM) -> Unit, txs: List<TxEntity>, budgets: Li
                     items.forEachIndexed { i, it ->
                         if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         val d = ChronoUnit.DAYS.between(today, it.date)
-                        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Column(Modifier.width(56.dp)) {
-                                Text("${it.date.monthValue}/${it.date.dayOfMonth}", fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    "${it.date.monthValue}/${it.date.dayOfMonth}",
+                                    fontWeight = FontWeight.SemiBold
+                                )
                                 Text(
                                     it.date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.KOREA),
                                     style = MaterialTheme.typography.bodySmall, color = sub
@@ -197,11 +273,16 @@ fun SchedulePane(ym: YM, onMonth: (YM) -> Unit, txs: List<TxEntity>, budgets: Li
                             }
                             Column(Modifier.weight(1f)) {
                                 Text(it.name, maxLines = 1, fontWeight = FontWeight.Medium)
-                                Text(it.tag, style = MaterialTheme.typography.bodySmall, color = sub)
+                                Text(
+                                    it.tag,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = sub
+                                )
                             }
                             Column(horizontalAlignment = Alignment.End) {
                                 Text(
-                                    (if (it.income) "+" else "-") + won(it.amount), fontWeight = FontWeight.SemiBold,
+                                    (if (it.income) "+" else "-") + won(it.amount),
+                                    fontWeight = FontWeight.SemiBold,
                                     color = if (it.income) Color(0xFF3B82F6) else MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
@@ -210,13 +291,27 @@ fun SchedulePane(ym: YM, onMonth: (YM) -> Unit, txs: List<TxEntity>, budgets: Li
                                         2 -> "확인 필요"
                                         else -> if (d == 0L) "오늘" else "D-$d"
                                     },
-                                    style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Medium,
                                     color = when (it.status) {
                                         0 -> Color(0xFF16A34A)
                                         2 -> Color(0xFFD97706)
                                         else -> MaterialTheme.colorScheme.primary
                                     }
                                 )
+                            }
+                            it.rrule?.let { rule ->
+                                TextButton(onClick = {
+                                    CalAdd.addPayment(
+                                        ctx,
+                                        it.name,
+                                        it.amount,
+                                        it.income,
+                                        it.tag,
+                                        it.date,
+                                        rule
+                                    )
+                                }) { Text("📅") }
                             }
                         }
                     }

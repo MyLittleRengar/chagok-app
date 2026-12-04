@@ -41,6 +41,7 @@ object Favs {
                 db.favDao().deleteAll()
                 db.favDao().insertAll(rows.map { FavEntity(it.id, it.merchant, it.amount, it.type, it.categoryId) })
             }
+            runCatching { WidgetUpdater.refresh(ctx) }
             true
         } catch (e: CancellationException) {
             throw e

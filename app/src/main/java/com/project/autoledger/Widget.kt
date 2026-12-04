@@ -39,7 +39,8 @@ object WidgetUpdater {
         val todayIds = ids(TodayWidget::class.java)
         val budgetIds = ids(BudgetWidget::class.java)
         val calIds = ids(CalendarWidget::class.java)
-        if (spendIds.isEmpty() && todayIds.isEmpty() && budgetIds.isEmpty() && calIds.isEmpty()) return
+        val favIds = ids(FavWidget::class.java)
+        if (spendIds.isEmpty() && todayIds.isEmpty() && budgetIds.isEmpty() && calIds.isEmpty() && favIds.isEmpty()) return
 
         val db = AppDb.get(app)
         val ym = YM.now()
@@ -157,6 +158,9 @@ object WidgetUpdater {
             v.setOnClickPendingIntent(R.id.cal_root, openTx)
             mgr.updateAppWidget(calIds, v)
         }
+
+        // 즐겨찾기 위젯
+        if (favIds.isNotEmpty()) FavWidgetUpdater.update(app, mgr, favIds, hidden)
 
         // 카테고리 예산 위젯
         if (budgetIds.isNotEmpty()) {

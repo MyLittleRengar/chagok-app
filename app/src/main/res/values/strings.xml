@@ -12,4 +12,5 @@
     <string name="sc_plan">계획</string>
     <string name="sc_plan_long">예산·저축 목표 보기</string>
     <string name="widget_cal_desc">한 달 지출을 날짜별로 보여주는 달력이에요</string>
+    <string name="widget_fav_desc">자주 쓰는 지출을 버튼 한 번으로 기록해요</string>
 </resources>

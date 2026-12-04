@@ -75,6 +75,14 @@ interface TxDao {
                 "ORDER BY occurredAt DESC LIMIT 300"
     )
     fun searchAll(kw: String): Flow<List<TxEntity>>
+
+    @Query(
+        "SELECT * FROM tx WHERE deleted = 0 AND occurredAt >= :from AND occurredAt < :to " +
+                "AND amount >= :min AND amount <= :max " +
+                "AND (:kw = '' OR merchant LIKE '%' || :kw || '%' OR memo LIKE '%' || :kw || '%' " +
+                "OR tags LIKE '%' || :kw || '%') ORDER BY occurredAt DESC LIMIT 500"
+    )
+    fun searchAdv(kw: String, from: Long, to: Long, min: Long, max: Long): Flow<List<TxEntity>>
 }
 
 // ───────── 카테고리 / 예산 (서버에서 내려받아 보관) ─────────
@@ -144,6 +152,11 @@ interface FavDao {
 
     @Query("DELETE FROM fav")
     suspend fun deleteAll()
+    @Query("SELECT * FROM fav ORDER BY rowid")
+    suspend fun list(): List<FavEntity>
+
+    @Query("SELECT * FROM fav WHERE id = :id")
+    suspend fun get(id: String): FavEntity?
 }
 
 @Entity(tableName = "inbox")
