@@ -33,6 +33,7 @@ class CalendarWidget : RefreshWidget()
 object WidgetUpdater {
     suspend fun refresh(ctx: Context) {
         val app = ctx.applicationContext
+        runCatching { WearSync.push(app) }
         val mgr = AppWidgetManager.getInstance(app)
         fun ids(c: Class<*>) = mgr.getAppWidgetIds(ComponentName(app, c))
         val spendIds = ids(SpendWidget::class.java)

@@ -24,4 +24,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "AutoLedger"
 include(":app")
+include(":wear")
  

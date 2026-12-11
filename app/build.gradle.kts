@@ -82,6 +82,7 @@ dependencies {
     // Room (로컬 DB)
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
+    implementation(libs.gms.play.services.wearable)
     ksp(libs.androidx.room.compiler)
 
     // WorkManager (서버 업로드 예약)
@@ -103,4 +104,7 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
     implementation(libs.androidx.biometric)
     implementation(libs.androidx.fragment)
+
+    // 시계(Wear OS) 연동
+    implementation(libs.play.services.wearable)
 }

@@ -250,6 +250,7 @@ fun SettingsScreen(
         AlertSettingsCard()
         QuickAccessCard()
         SmsCard(resumeTick)
+        WearCard(resumeTick)
         A11yCard()
 
         AppCard {
